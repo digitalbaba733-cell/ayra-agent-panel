@@ -1,0 +1,30 @@
+[
+  {
+    "capability": "code: AYRA agent panel",
+    "source": "github worldstudiolittle-hue/ayra-agent-panel@d6866e3",
+    "outcome": "migrate",
+    "status": "verified",
+    "next_action": "none"
+  },
+  {
+    "capability": "assets: AYRA portrait and expression images",
+    "source": "source project CDN",
+    "outcome": "migrate",
+    "status": "verified",
+    "next_action": "none"
+  },
+  {
+    "capability": "records: panel settings and chat in browser storage",
+    "source": "localStorage",
+    "outcome": "kept as in source (per browser)",
+    "status": "accepted",
+    "next_action": "none"
+  },
+  {
+    "capability": "schema, auth, providers, endpoints, webhooks, schedules, secrets",
+    "source": "none in source",
+    "outcome": "not applicable",
+    "status": "accepted",
+    "next_action": "none"
+  }
+]
