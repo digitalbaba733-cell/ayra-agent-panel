@@ -16,7 +16,7 @@ import { useState, type FormEvent } from "react";
 import { toast } from "sonner";
 
 import { useCeo, useDesk, type DeskTask } from "@/lib/ceo/store";
-import { hear, hush, listen, stopListening, useAyra } from "@/lib/ceo/voice";
+import { hear, hush, listen, stopAyra, stopListening, useAyra } from "@/lib/ceo/voice";
 
 import { Btn, FIELD, IconBtn, Toggle, ic } from "./ui";
 
@@ -514,10 +514,7 @@ export function MicTool({ agent, open }: Props) {
       <div className="grid grid-cols-2 gap-2">
         <Btn
           disabled={mode === "idle"}
-          onClick={() => {
-            stopListening();
-            hush();
-          }}
+          onClick={stopAyra}
         >
           <Square {...ic} /> Stop Voice
         </Btn>

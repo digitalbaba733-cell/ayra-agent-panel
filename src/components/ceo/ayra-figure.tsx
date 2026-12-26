@@ -16,11 +16,14 @@ import mouthOh from "@/assets/ayra-mouth-oh-hd.webp.asset.json";
 import portrait from "@/assets/ayra-portrait-hd.webp.asset.json";
 import smileArt from "@/assets/ayra-smile-hd.webp.asset.json";
 import thinkingArt from "@/assets/ayra-thinking-hd.webp.asset.json";
+import { AYRA_VRM_URL } from "@/lib/ceo/avatar/config";
+import type { AvatarFrame } from "@/lib/ceo/avatar/frame";
 import { useCeo } from "@/lib/ceo/store";
 import { useAyra } from "@/lib/ceo/voice";
 import { cn } from "@/lib/utils";
 
 import { createAyra3D, FACES, type Ayra3D, type FaceName } from "./ayra-3d";
+import { createAyraVrm, type AyraVrm } from "./ayra-vrm";
 
 // Where each expression sits on the portrait, as a share of its width and height.
 const EYES = { left: "30.816%", top: "33.691%", width: "38.628%", height: "7.812%" };
@@ -57,12 +60,24 @@ const BLINK_GAP = {
   listening: [2400, 5000],
   thinking: [3600, 7200],
   speaking: [1700, 3800],
+  interrupted: [1400, 2600],
+} as const;
+// How long one breath takes, in seconds, by what she is doing. Each breath differs a little.
+const BREATH = {
+  idle: [4.4, 6.2],
+  listening: [4, 5.2],
+  thinking: [4.8, 6.6],
+  speaking: [3, 4.4],
+  interrupted: [2.6, 3.2],
 } as const;
 
 export function AyraFigure({ className }: { className?: string }) {
   const mode = useAyra((s) => s.mode);
   const mouth = useAyra((s) => s.mouth);
   const open = useAyra((s) => s.open);
+  const mood = useAyra((s) => s.mood);
+  const phrase = useAyra((s) => s.phrase);
+  const cuts = useAyra((s) => s.cuts);
   const motion = useCeo((s) => s.prefs.motion);
   const where = useRouterState({ select: (s) => s.location.searchStr });
   // Her eyelids: 0 open, 1 half way, 2 shut. A blink passes through half way both ways.
@@ -83,8 +98,23 @@ export function AyraFigure({ className }: { className?: string }) {
   // picture below shows instead.
   const stage = useRef<HTMLCanvasElement>(null);
   const [solid, setSolid] = useState(false);
+  // A VRM model, when one is set and loads, takes the portrait's place.
+  const vrmStage = useRef<HTMLCanvasElement>(null);
+  const [modelled, setModelled] = useState(false);
   const face = useRef<{ want: Record<FaceName, number>; half: boolean; listening: number }>({
-    want: { smile: 0, happy: 0, thinking: 0, left: 0, right: 0, down: 0, calm: 0, oh: 0, ah: 0, ee: 0, closed: 0 },
+    want: {
+      smile: 0,
+      happy: 0,
+      thinking: 0,
+      left: 0,
+      right: 0,
+      down: 0,
+      calm: 0,
+      oh: 0,
+      ah: 0,
+      ee: 0,
+      closed: 0,
+    },
     half: false,
     listening: 0,
   });
@@ -174,6 +204,13 @@ export function AyraFigure({ className }: { className?: string }) {
     was.current = mode;
   }, [mode]);
 
+  // And between sentences, and the moment she is cut off.
+  const heardSoFar = useRef(phrase + cuts);
+  useEffect(() => {
+    if (phrase + cuts !== heardSoFar.current) blinkNow.current();
+    heardSoFar.current = phrase + cuts;
+  }, [phrase, cuts]);
+
   // A page opening in the workspace draws her attention there for a moment.
   const first = useRef(true);
   useEffect(() => {
@@ -189,9 +226,11 @@ export function AyraFigure({ className }: { className?: string }) {
   useEffect(() => {
     const el = pose.current;
     if (!el) return;
-    if (!motion || window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    const still = !motion || window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (still) {
       el.style.removeProperty("transform");
-      return;
+      // A model still has to be drawn, to move its lips; the portrait does that without this.
+      if (!AYRA_VRM_URL) return;
     }
     const phase = Array.from({ length: 6 }, () => rnd(0, Math.PI * 2));
     const wave = (t: number, speed: number, i: number) => Math.sin(t * speed + (phase[i] ?? 0));
@@ -203,6 +242,15 @@ export function AyraFigure({ className }: { className?: string }) {
     let kick = 0;
     let side = 1;
     let lastBeat = useAyra.getState().beat;
+    let lastCuts = useAyra.getState().cuts;
+    let lastMode = useAyra.getState().mode;
+    let recoil = 0;
+    let shake = 0;
+    let lift = 0;
+    let jaw = 0;
+    let breathPhase = rnd(0, Math.PI * 2);
+    let breathTime = rnd(4.4, 6.2);
+    const eye = { x: 0, y: 0 };
     let pointer = { x: 0, y: 0, at: -1e9 };
     let last = performance.now();
     let frame = 0;
@@ -211,10 +259,27 @@ export function AyraFigure({ className }: { className?: string }) {
     let over = false;
     const shown = FACES.map(() => 0);
     let glow = 0;
-    if (stage.current)
+    let model: AyraVrm | null = null;
+    if (AYRA_VRM_URL && vrmStage.current)
+      void createAyraVrm(vrmStage.current, AYRA_VRM_URL, () => {
+        model = null;
+        setModelled(false);
+      }).then((made) => {
+        if (over) made?.dispose();
+        else if (made) {
+          model = made;
+          setModelled(true);
+        }
+      });
+    if (stage.current && !still)
       void createAyra3D(
         stage.current,
-        { portrait: portrait.url, listening: listening.url, faces: facesArt.url, depth: depthArt.url },
+        {
+          portrait: portrait.url,
+          listening: listening.url,
+          faces: facesArt.url,
+          depth: depthArt.url,
+        },
         () => {
           body = null;
           setSolid(false);
@@ -244,7 +309,7 @@ export function AyraFigure({ className }: { className?: string }) {
       const dt = Math.min(0.05, (now - last) / 1000);
       last = now;
       const t = now / 1000;
-      const { mode: doing, beat } = useAyra.getState();
+      const { mode: doing, beat, cuts, mood: feel, mouth, open } = useAyra.getState();
 
       // Posture: every few seconds she settles a little differently.
       if (now > nextPosture) {
@@ -257,6 +322,25 @@ export function AyraFigure({ className }: { className?: string }) {
         kick = 1;
         side = -side;
       }
+      // Cut off: her head lifts back a touch and her shoulders catch, then both settle.
+      if (cuts !== lastCuts) {
+        lastCuts = cuts;
+        recoil = 1;
+        kick = 0;
+        nod = 0;
+      }
+      // As she starts to answer, what she is saying shows in her head and shoulders.
+      if (doing !== lastMode) {
+        if (doing === "speaking") {
+          lift = 1;
+          if (feel === "sorry") shake = 1;
+          if (feel === "warm") nod = 0.8;
+        }
+        lastMode = doing;
+      }
+      recoil *= Math.exp(-dt * 3.5);
+      shake *= Math.exp(-dt * 1.8);
+      lift *= Math.exp(-dt * 2.4);
       // While listening she nods now and then.
       if (doing === "listening" && now > nextNod) {
         nod = 1;
@@ -268,7 +352,9 @@ export function AyraFigure({ className }: { className?: string }) {
       // Where she looks: away while thinking, at a page that just opened, at the Boss's pointer
       // while it moves, and otherwise straight ahead at the Boss.
       let look = { x: 0, y: 0 };
-      if (doing === "thinking") look = { x: -0.8, y: -0.5 };
+      // Cut off, her eyes come straight back to the Boss.
+      if (doing === "interrupted") look = { x: 0, y: 0 };
+      else if (doing === "thinking") look = { x: -0.8, y: -0.5 };
       else if (now < glanceUntil.current) {
         const r = el.getBoundingClientRect();
         look = { x: r.left + r.width / 2 > window.innerWidth / 2 ? -0.9 : 0.9, y: 0.15 };
@@ -289,7 +375,7 @@ export function AyraFigure({ className }: { className?: string }) {
       // Her eyes jump to what she looks at; a little slack stops them flickering at the edges.
       const far = eyes === "ahead" ? 0.26 : 0.15;
       const want: Gaze =
-        doing === "thinking"
+        doing === "thinking" || still
           ? "ahead"
           : look.x < -far
             ? "left"
@@ -305,20 +391,29 @@ export function AyraFigure({ className }: { className?: string }) {
 
       const drift = doing === "thinking" ? 1.6 : 1;
       const target = {
-        yaw: posture.yaw + (wave(t, 0.31, 0) * 0.6 + wave(t, 0.73, 1) * 0.3) * drift + look.x * 6.5,
+        yaw:
+          posture.yaw +
+          (wave(t, 0.31, 0) * 0.6 + wave(t, 0.73, 1) * 0.3) * drift +
+          look.x * 6.5 +
+          // "No, I can't": a small shake of the head.
+          Math.sin(t * 9) * shake * 1.3,
         pitch:
           wave(t, 0.27, 2) * 0.4 +
           wave(t, 0.61, 3) * 0.2 -
           look.y * 3.2 -
           nod * 2.2 -
           kick * 1 -
-          (doing === "listening" ? 1 : 0),
+          (doing === "listening" ? 1 : 0) +
+          recoil * 2.4 -
+          (feel === "sorry" && doing === "speaking" ? 1.4 : 0),
         roll:
           posture.roll +
           wave(t, 0.19, 4) * 0.35 +
           kick * 0.5 * side +
           look.x * 1.3 +
-          (doing === "listening" ? 1.1 : doing === "thinking" ? -1.4 : 0),
+          (doing === "listening" ? 1.1 : doing === "thinking" ? -1.4 : 0) +
+          (feel === "curious" && doing !== "idle" ? -1.6 : 0) +
+          (feel === "sorry" && doing === "speaking" ? 1.2 : 0),
         // She leans a little towards what she looks at, and bows in as she listens.
         x: posture.x + look.x * 1.6,
         y: wave(t, 0.23, 5) * 0.12 + look.y * 0.6 + (doing === "listening" ? 0.35 : 0),
@@ -326,38 +421,79 @@ export function AyraFigure({ className }: { className?: string }) {
           1.03 +
           // She leans in a touch towards something below her.
           Math.max(0, look.y) * 0.008 +
-          (doing === "listening" ? 0.014 : doing === "speaking" ? 0.006 : 0),
+          (doing === "listening" ? 0.014 : doing === "speaking" ? 0.006 : 0) +
+          (feel === "concern" && doing === "listening" ? 0.006 : 0) -
+          recoil * 0.008,
       };
-      const ease = 1 - Math.exp(-dt * (doing === "thinking" ? 2.2 : 3.2));
+      const ease = 1 - Math.exp(-dt * (doing === "thinking" ? 2.2 : recoil > 0.3 ? 9 : 3.2));
       for (const k of ["yaw", "pitch", "roll", "x", "y", "scale"] as const) {
         cur[k] += (target[k] - cur[k]) * ease;
       }
-      if (body) {
-        const f = face.current;
+      // Breathing: each breath is its own length, so it never loops like a machine.
+      breathPhase += (dt * Math.PI * 2) / breathTime;
+      if (breathPhase > Math.PI * 2) {
+        breathPhase -= Math.PI * 2;
+        const [lo, hi] = BREATH[doing];
+        breathTime = rnd(lo, hi);
+      }
+      const breath = Math.sin(breathPhase);
+      // Her jaw drops quickly and closes a little slower; cut off, it shuts at once.
+      jaw =
+        doing === "speaking"
+          ? jaw + (open - jaw) * (1 - Math.exp(-dt * (open > jaw ? 30 : 18)))
+          : 0;
+      const eyeEase = 1 - Math.exp(-dt * 20);
+      eye.x += (look.x - eye.x) * eyeEase;
+      eye.y += (look.y - eye.y) * eyeEase;
+
+      const f = face.current;
+      const wanted = f.want;
+      const avatar: AvatarFrame = {
+        mode: doing,
+        mood: feel,
+        viseme: mouth,
+        open,
+        blink: wanted.closed ? 1 : f.half ? 0.5 : 0,
+        look: eye,
+        face: {
+          happy: Math.max(wanted.happy, wanted.smile * 0.45),
+          relaxed: wanted.calm,
+          sad: feel === "sorry" && doing === "speaking" ? 0.35 : 0,
+          surprised: recoil * 0.4,
+        },
+        head: still ? { yaw: 0, pitch: 0, roll: 0, x: 0, y: 0, scale: 1 } : cur,
+        breath: still ? 0 : breath,
+        shoulders: still ? 0 : breath * 0.45 + lift * 0.7 + kick * 0.35 + recoil,
+      };
+      if (model) model.draw(avatar, t);
+      else if (body) {
         FACES.forEach((layer, i) => {
           const pace = PACE[layer.name];
           const want = f.want[layer.name];
           const was = shown[i] ?? 0;
-          shown[i] = pace ? was + (want - was) * (1 - Math.exp(-dt * pace)) : want;
+          // Cut off, her lips do not ease shut: they are shut.
+          const mouthShape = layer.name === "ah" || layer.name === "oh" || layer.name === "ee";
+          const at = !pace || (mouthShape && doing !== "speaking");
+          shown[i] = at ? want : was + (want - was) * (1 - Math.exp(-dt * pace));
         });
         glow += (f.listening - glow) * (1 - Math.exp(-dt * 4));
         const calmAt = FACES.findIndex((l) => l.name === "calm");
         const out = f.half ? shown.map((v, i) => (i === calmAt ? 1 : v)) : shown;
-        // In 3D her head really turns, so it can turn further than the flat picture could tilt.
-        body.draw(
-          { ...cur, yaw: cur.yaw * 1.7, pitch: cur.pitch * 1.6, roll: cur.roll * 1.1 },
-          out,
-          glow,
-          t,
-        );
-      } else
+        body.draw(avatar, out, glow, jaw);
+      } else if (!still)
         el.style.transform = `perspective(1400px) translate3d(${cur.x.toFixed(3)}%, ${cur.y.toFixed(3)}%, 0) rotateY(${cur.yaw.toFixed(3)}deg) rotateX(${cur.pitch.toFixed(3)}deg) rotate(${cur.roll.toFixed(3)}deg) scale(${cur.scale.toFixed(4)})`;
     };
     window.addEventListener("pointermove", onMove, { passive: true });
+    // On a touch screen there is no hovering: she looks where the Boss taps.
+    window.addEventListener("pointerdown", onMove, { passive: true });
     frame = requestAnimationFrame(tick);
     return () => {
       cancelAnimationFrame(frame);
       window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerdown", onMove);
+      model?.dispose();
+      model = null;
+      setModelled(false);
       over = true;
       body?.dispose();
       body = null;
@@ -365,13 +501,49 @@ export function AyraFigure({ className }: { className?: string }) {
     };
   }, [motion]);
 
-  // A gentle smile at rest and while she listens; it eases while she talks and goes when she thinks.
+  // A gentle smile at rest and while she listens. It goes when she thinks or is cut off, and
+  // follows the feeling of the words: fuller for good news, gone for bad.
+  const serious = mood === "sorry" || mood === "concern";
   const smile =
-    mode === "thinking" ? 0 : mode === "speaking" ? 0.5 : mode === "listening" ? 1 : warmth;
-  const glad = happy && mode === "idle" ? 1 : 0;
+    mode === "thinking" || mode === "interrupted"
+      ? 0
+      : mode === "speaking"
+        ? mood === "warm"
+          ? 0.85
+          : serious
+            ? 0.1
+            : 0.5
+        : mode === "listening"
+          ? serious
+            ? 0.25
+            : 1
+          : warmth;
+  // Praise or a greeting lights her up while she takes it in.
+  const glad = (happy && mode === "idle") || (mood === "warm" && mode === "listening") ? 1 : 0;
+  // Saying sorry, or hearing of a problem, her eyes soften.
+  const soft =
+    mood === "sorry" && mode === "speaking"
+      ? 0.55
+      : mood === "concern" && (mode === "listening" || mode === "speaking")
+        ? 0.3
+        : calm && gaze === "ahead" && mode === "idle"
+          ? 1
+          : 0;
 
-  const lips = (id: "oh" | "ah" | "ee") => (mouth === id ? Math.min(1, open * 2.2) : 0);
-  const looking = (id: Gaze) => (gaze === id && mode !== "thinking" ? 1 : 0);
+  // Her portrait has three open mouths, so the closer pairs of sounds share one.
+  const shape =
+    mouth === "aa"
+      ? "ah"
+      : mouth === "ih"
+        ? "ee"
+        : mouth === "ou"
+          ? "oh"
+          : mouth === "closed"
+            ? null
+            : mouth;
+  const lips = (id: "oh" | "ah" | "ee") => (shape === id ? Math.min(1, open * 2.2) : 0);
+  const eyesAt: Gaze = mode === "interrupted" || mode === "thinking" ? "ahead" : gaze;
+  const looking = (id: Gaze) => (eyesAt === id ? 1 : 0);
   face.current = {
     want: {
       smile: smile * (1 - open * 0.7),
@@ -380,7 +552,7 @@ export function AyraFigure({ className }: { className?: string }) {
       left: looking("left"),
       right: looking("right"),
       down: looking("down"),
-      calm: calm && gaze === "ahead" && mode === "idle" ? 1 : 0,
+      calm: soft,
       oh: lips("oh"),
       ah: lips("ah"),
       ee: lips("ee"),
@@ -391,8 +563,15 @@ export function AyraFigure({ className }: { className?: string }) {
   };
 
   return (
-    <div className={cn("ayra-frame", className)}>
-      <div className="ayra-figure">
+    <div className={cn("ayra-frame", className)} data-ayra-state={mode} data-ayra-mood={mood}>
+      {AYRA_VRM_URL && (
+        <canvas
+          ref={vrmStage}
+          aria-hidden
+          className={cn("absolute inset-0 z-10 size-full", modelled ? "opacity-100" : "opacity-0")}
+        />
+      )}
+      <div className={cn("ayra-figure", modelled && "invisible")}>
         <div ref={pose} className={cn("ayra-pose", solid && "opacity-0")}>
           <div className="ayra-breath">
             <img
@@ -446,7 +625,7 @@ export function AyraFigure({ className }: { className?: string }) {
                 style={GAZE}
                 className={cn(
                   "transition-opacity duration-100 ease-out",
-                  gaze === id && mode !== "thinking" ? "opacity-100" : "opacity-0",
+                  eyesAt === id ? "opacity-100" : "opacity-0",
                 )}
               />
             ))}
@@ -457,7 +636,7 @@ export function AyraFigure({ className }: { className?: string }) {
                 ["ee", mouthEe.url, MOUTH_EE],
               ] as const
             ).map(([id, src, box]) => {
-              const on = mouth === id ? open : 0;
+              const on = shape === id ? open : 0;
               return (
                 <img
                   key={id}
@@ -478,11 +657,8 @@ export function AyraFigure({ className }: { className?: string }) {
               src={calmArt.url}
               alt=""
               data-eyes="calm"
-              style={GAZE}
-              className={cn(
-                "transition-opacity duration-700 ease-in-out",
-                calm && gaze === "ahead" && mode === "idle" ? "opacity-100" : "opacity-0",
-              )}
+              style={{ ...GAZE, opacity: soft }}
+              className="transition-opacity duration-700 ease-in-out"
             />
             {/* The same half-closed eyes, shown for an instant on the way into and out of a blink. */}
             <img

@@ -1,14 +1,23 @@
 import { create } from "zustand";
 
+import { listenTo, shapeFromSound } from "./avatar/audio-lipsync";
+import type { AyraMode, Mood, Viseme } from "./avatar/frame";
+import { moodOf } from "./avatar/mood";
 import { answer } from "./ayra";
 import { nowIso, uid } from "./fmt";
 import { play } from "./sound";
 import { useCeo } from "./store";
 
-export type Mouth = "closed" | "oh" | "ah" | "ee";
+export type Mouth = Viseme;
 type AyraState = {
-  mode: "idle" | "listening" | "thinking" | "speaking";
+  mode: AyraMode;
   mouth: Mouth;
+  /** How what she hears or says feels. */
+  mood: Mood;
+  /** Counts the sentences she has finished, so she can blink between them. */
+  phrase: number;
+  /** Counts the times she was cut off, so her body can react at once. */
+  cuts: number;
   /** How far her lips are open, 0 (closed) to 1. */
   open: number;
   /** Counts the words she has started to say, so her head can move on each one. */
@@ -22,12 +31,19 @@ type AyraState = {
 export const useAyra = create<AyraState>()(() => ({
   mode: "idle",
   mouth: "closed",
+  mood: "neutral",
+  phrase: 0,
+  cuts: 0,
   open: 0,
   beat: 0,
   heard: "",
   problem: "",
   held: false,
 }));
+
+// Browsers load their voices on first ask; asking now means her first reply already has one.
+if (typeof window !== "undefined" && "speechSynthesis" in window)
+  window.speechSynthesis.getVoices();
 
 /** The part of the browser's speech recognition this app uses; TypeScript ships no types for it. */
 type Recognition = {
@@ -44,7 +60,10 @@ type Recognition = {
 let recognition: Recognition | null = null;
 let ticker = 0;
 let thinking = 0;
+let settle = 0;
 let turn = 0;
+// A real voice recording she is playing, with what releases it.
+let playing: { audio: HTMLMediaElement; close: () => void } | null = null;
 // What she is saying and how far she has got, so a pause can pick up from the same word.
 let saying = { text: "", pos: 0 };
 let rest = "";
@@ -70,6 +89,10 @@ export function control(text: string): Control | null {
 const LETTER = /\p{L}/u;
 const isLetter = (ch: string) => LETTER.test(ch);
 
+/** The lip shape a consonant takes on its way to the next vowel. */
+const towards = (vowel?: string): Mouth =>
+  vowel === "o" ? "oh" : vowel === "u" || vowel === "w" ? "ou" : "aa";
+
 /** How one letter shapes her lips: which mouth, and how far open (0 to 1). */
 function viseme(text: string, pos: number): { mouth: Mouth; open: number } {
   const ch = text.charAt(pos).toLowerCase();
@@ -78,25 +101,25 @@ function viseme(text: string, pos: number): { mouth: Mouth; open: number } {
   // Between two words of one phrase the lips relax but do not shut, as in running speech.
   if (ch === " " && isLetter(text.charAt(pos - 1)) && /[\p{L}\p{N}]/u.test(text.charAt(pos + 1))) {
     const next = /[aeiouw]/i.exec(text.slice(pos + 1, pos + 4))?.[0].toLowerCase();
-    return { mouth: next === "o" || next === "u" || next === "w" ? "oh" : "ah", open: 0.1 };
+    return { mouth: towards(next), open: 0.1 };
   }
   if (!ch || /[^a-z0-9]/.test(ch) || /[bmp]/.test(ch)) return { mouth: "closed", open: 0 };
-  if (ch === "a") return { mouth: "ah", open: 1 };
+  if (ch === "a") return { mouth: "aa", open: 1 };
   if (ch === "o") return { mouth: "oh", open: 1 };
-  if (ch === "u" || ch === "w") return { mouth: "oh", open: 0.7 };
+  if (ch === "u" || ch === "w") return { mouth: "ou", open: 0.7 };
   // "ee" sounds stretch her lips wide rather than dropping her jaw.
-  if (ch === "i" || ch === "y") return { mouth: "ee", open: 0.8 };
+  if (ch === "i" || ch === "y") return { mouth: "ih", open: 0.8 };
   if (ch === "e") {
     // A final "e" is mostly silent ("make", "done").
     const silent =
       pos > 1 && !/[a-z]/i.test(text.charAt(pos + 1)) && /[a-z]/i.test(text.charAt(pos - 1));
-    return silent ? { mouth: "ah", open: 0.2 } : { mouth: "ee", open: 0.9 };
+    return silent ? { mouth: "aa", open: 0.2 } : { mouth: "ee", open: 0.9 };
   }
-  if (/[fv]/.test(ch)) return { mouth: "ah", open: 0.12 };
-  if (/[sztdnl]/.test(ch)) return { mouth: "ee", open: 0.4 };
+  if (/[fv]/.test(ch)) return { mouth: "aa", open: 0.12 };
+  if (/[sztdnl]/.test(ch)) return { mouth: "ih", open: 0.4 };
   // Any other consonant leans towards the vowel that follows it, lips only part open.
   const next = /[aeiouw]/i.exec(text.slice(pos + 1, pos + 3))?.[0].toLowerCase();
-  return { mouth: next === "o" || next === "u" || next === "w" ? "oh" : "ah", open: 0.3 };
+  return { mouth: towards(next), open: 0.3 };
 }
 
 /**
@@ -116,50 +139,107 @@ export function cost(ch: string): number {
 /** Lips are drawn a touch before the sound, as real lips shape a sound before it is heard. */
 const LEAD_MS = 60;
 
+/** Ends a microphone session without acting on anything it heard. */
+function cancelListening() {
+  const r = recognition;
+  if (!r) return;
+  recognition = null;
+  r.abort();
+  if (useAyra.getState().mode === "listening") useAyra.setState({ mode: "idle", heard: "" });
+}
+
+/** Cancels everything she has queued or is saying, and shuts her lips at once. */
 export function hush() {
   window.clearInterval(ticker);
   window.clearTimeout(thinking);
+  window.clearTimeout(settle);
+  ticker = 0;
   turn += 1;
   rest = "";
   pending = null;
+  playing?.close();
+  playing = null;
   if ("speechSynthesis" in window) window.speechSynthesis.cancel();
   useAyra.setState({ mode: "idle", mouth: "closed", open: 0, held: false });
 }
 
+/** Something new is replacing what she was saying: her body reacts to being cut off. */
+function cutShort() {
+  if (useAyra.getState().mode === "speaking") useAyra.setState((s) => ({ cuts: s.cuts + 1 }));
+}
+
+/** The short, visible moment after she is cut off, before she rests. */
+function cutOff() {
+  window.clearTimeout(settle);
+  useAyra.setState((s) => ({ mode: "interrupted", mouth: "closed", open: 0, cuts: s.cuts + 1 }));
+  settle = window.setTimeout(() => {
+    if (useAyra.getState().mode === "interrupted") useAyra.setState({ mode: "idle" });
+  }, 900);
+}
+
 /** STOP: her voice and lips stop at once, and what she was saying is dropped. */
 export function stopAyra() {
-  recognition?.abort();
+  cancelListening();
+  const { mode, held } = useAyra.getState();
   hush();
+  if (mode === "speaking" || mode === "thinking" || held) cutOff();
 }
 
 /** WAIT / PAUSE: she falls silent mid-sentence, or holds an answer she is still thinking about. */
 export function pauseAyra() {
   const { mode } = useAyra.getState();
   if (mode === "speaking") {
-    let from = Math.min(saying.pos, saying.text.length);
-    while (from > 0 && /[\p{L}\p{N}'’]/u.test(saying.text.charAt(from - 1))) from -= 1;
-    const left = saying.text.slice(from).trim();
     window.clearInterval(ticker);
     ticker = 0;
-    if ("speechSynthesis" in window) window.speechSynthesis.cancel();
-    rest = left;
-    useAyra.setState({ mode: "idle", mouth: "closed", open: 0, held: left.length > 0 });
+    let held = true;
+    if (playing) playing.audio.pause();
+    else {
+      let from = Math.min(saying.pos, saying.text.length);
+      while (from > 0 && /[\p{L}\p{N}'’]/u.test(saying.text.charAt(from - 1))) from -= 1;
+      rest = saying.text.slice(from).trim();
+      held = rest.length > 0;
+      if ("speechSynthesis" in window) window.speechSynthesis.cancel();
+    }
+    useAyra.setState({ held });
+    cutOff();
   } else if (mode === "thinking" && pending) {
     window.clearTimeout(thinking);
-    useAyra.setState({ mode: "idle", held: true });
+    useAyra.setState({ held: true });
+    cutOff();
   }
 }
 
 /** CONTINUE: she picks up from the word she stopped on, or finishes the answer she held. */
 export function resumeAyra() {
   if (!useAyra.getState().held) return;
+  window.clearTimeout(settle);
   const left = rest;
   const job = pending;
-  if (left) speak(left);
+  if (playing) {
+    useAyra.setState({ held: false });
+    follow(playing.audio);
+  } else if (left) speak(left, useAyra.getState().mood);
   else if (job) {
     useAyra.setState({ mode: "thinking", held: false });
-    thinking = window.setTimeout(job, 500);
-  } else useAyra.setState({ held: false });
+    thinking = window.setTimeout(job, 200);
+  } else useAyra.setState({ mode: "idle", held: false });
+}
+
+/**
+ * SPOKEN INTERRUPTION: the Boss started talking over her. She stops at once, keeps the rest of
+ * her sentence, and listens. "Stop" drops it, "wait" keeps it, "continue" or silence (a noise,
+ * not him) carries on, and anything else is a new question that replaces it.
+ */
+export function bargeIn() {
+  if (useAyra.getState().mode !== "speaking") return;
+  pauseAyra();
+  hear(
+    (text) => tellAyra(text, last.open, last.as),
+    () => {
+      useAyra.setState({ problem: "" });
+      resumeAyra();
+    },
+  );
 }
 
 /**
@@ -199,10 +279,9 @@ async function watchForBoss(mine: number) {
         return;
       }
       loud = level > Math.max(0.06, floor * 3) ? loud + 50 : Math.max(0, loud - 25);
-      if (loud >= 250) {
+      if (loud >= 200) {
         end();
-        hush();
-        listen(last.open, last.as);
+        bargeIn();
       }
     }, 50);
   } catch {
@@ -210,8 +289,11 @@ async function watchForBoss(mine: number) {
   }
 }
 
-/** Moves AYRA's lips through the text, and speaks it aloud when her voice is on. */
-export function speak(text: string) {
+/**
+ * Moves AYRA's lips through the text, and speaks it aloud when her voice is on. `context` is the
+ * feeling of the conversation, used when her own words carry none.
+ */
+export function speak(text: string, context: Mood = "neutral") {
   hush();
   let anchor = { pos: 0, at: performance.now() };
   let aloud = false;
@@ -230,7 +312,9 @@ export function speak(text: string) {
     ticker = 0;
     useAyra.setState({ mode: "idle", mouth: "closed", open: 0 });
   };
-  useAyra.setState({ mode: "speaking" });
+  const own = moodOf(text);
+  useAyra.setState({ mode: "speaking", mood: own === "neutral" ? context : own });
+  let sentences = 0;
   if (useCeo.getState().prefs.voice && "speechSynthesis" in window) {
     const voices = window.speechSynthesis.getVoices().filter((v) => v.lang.startsWith("en"));
     const voice =
@@ -306,7 +390,7 @@ export function speak(text: string) {
     if (aloud) pos = Math.min(pos, wordEnd);
     saying = { text, pos };
     const v = still
-      ? { mouth: "ah" as Mouth, open: 0.25 + 0.45 * Math.abs(Math.sin(clock / 110)) }
+      ? { mouth: "aa" as Mouth, open: 0.25 + 0.45 * Math.abs(Math.sin(clock / 110)) }
       : viseme(text, pos);
     // Each new word gets its own weight and a small beat of her head.
     let from = pos;
@@ -315,6 +399,12 @@ export function speak(text: string) {
     if (fresh) {
       lastWord = from;
       weight = 0.75 + Math.random() * 0.25;
+    }
+    // A blink between sentences, as people do.
+    const ended = (text.slice(0, pos).match(/[.?!](?=\s)/g) ?? []).length;
+    if (ended > sentences) {
+      sentences = ended;
+      useAyra.setState((s) => ({ phrase: s.phrase + 1 }));
     }
     const open = Math.round(v.open * weight * 20) / 20;
     const now = useAyra.getState();
@@ -330,6 +420,61 @@ export function speak(text: string) {
   }
 }
 
+/** Plays the recording her lips are following. */
+function follow(audio: HTMLMediaElement) {
+  useAyra.setState({ mode: "speaking" });
+  void audio.play().catch(() => hush());
+}
+
+/**
+ * The door for a real voice (a recording or a stream from a voice service or a Rust engine):
+ * her lips and jaw follow the actual sound. STOP, WAIT and CONTINUE work on it too. Nothing in
+ * the app sends her one yet.
+ */
+export function speakAudio(audio: HTMLMediaElement, words = "") {
+  hush();
+  const context = new AudioContext();
+  const analyser = context.createAnalyser();
+  analyser.fftSize = 1024;
+  analyser.smoothingTimeConstant = 0.35;
+  const node = context.createMediaElementSource(audio);
+  node.connect(analyser);
+  analyser.connect(context.destination);
+  const read = listenTo(analyser);
+  const done = () => {
+    if (playing?.audio === audio) hush();
+  };
+  audio.addEventListener("ended", done);
+  audio.addEventListener("error", done);
+  playing = {
+    audio,
+    close: () => {
+      audio.removeEventListener("ended", done);
+      audio.removeEventListener("error", done);
+      audio.pause();
+      node.disconnect();
+      void context.close();
+    },
+  };
+  useAyra.setState({ mood: moodOf(words) });
+  const meter = () => {
+    ticker = window.setInterval(() => {
+      const { mouth, open } = shapeFromSound(read());
+      const now = useAyra.getState();
+      if (now.mouth === mouth && Math.abs(now.open - open) < 0.04) return;
+      const fresh = now.open === 0 && open > 0;
+      useAyra.setState({ mouth, open, beat: fresh ? now.beat + 1 : now.beat });
+    }, 30);
+  };
+  audio.addEventListener("playing", () => {
+    if (playing?.audio !== audio) return;
+    window.clearInterval(ticker);
+    meter();
+  });
+  void context.resume();
+  follow(audio);
+}
+
 /** One sentence from the Boss: AYRA carries it out, replies, and may point at a page. */
 export function tellAyra(text: string, open?: (view: string) => void, as?: string) {
   const said = text.trim();
@@ -343,6 +488,8 @@ export function tellAyra(text: string, open?: (view: string) => void, as?: strin
     else resumeAyra();
     return;
   }
+  cancelListening();
+  cutShort();
   hush();
   const partner = as ?? "ayra";
   const mine = turn;
@@ -359,7 +506,7 @@ export function tellAyra(text: string, open?: (view: string) => void, as?: strin
       s.chat = s.chat.slice(-200);
     });
   add("boss", said);
-  useAyra.setState({ mode: "thinking", heard: "", problem: "" });
+  useAyra.setState({ mode: "thinking", mood: moodOf(said), heard: "", problem: "" });
   const reply = () => {
     pending = null;
     const { reply, view } = answer(said);
@@ -367,24 +514,27 @@ export function tellAyra(text: string, open?: (view: string) => void, as?: strin
     // The Boss moved on while she worked: keep the reply, but don't talk over him.
     if (mine !== turn) return;
     play("good");
-    speak(reply);
+    speak(reply, moodOf(said));
     if (view) open?.(view);
   };
   pending = reply;
-  // Long enough for the Boss to see her think before she answers.
-  thinking = window.setTimeout(reply, 1100);
+  // Just long enough for the Boss to see her take it in.
+  thinking = window.setTimeout(reply, 350);
 }
 
 export function stopListening() {
   recognition?.stop();
 }
 
-/** Listens once and hands over what was said. */
-export function hear(done: (text: string) => void) {
+/** Listens once and hands over what was said, or reports that nothing was. */
+export function hear(done: (text: string) => void, nothing?: () => void) {
   const w = window as unknown as Record<string, (new () => Recognition) | undefined>;
   const Ctor = w["SpeechRecognition"] ?? w["webkitSpeechRecognition"];
   // While she is waiting, listening must not throw away what she held: "continue" may follow.
-  if (!useAyra.getState().held) hush();
+  if (!useAyra.getState().held) {
+    cutShort();
+    hush();
+  }
   if (!Ctor) {
     useAyra.setState({
       problem: "This browser can't listen. Try Chrome or Edge, or type instead.",
@@ -393,7 +543,7 @@ export function hear(done: (text: string) => void) {
   }
   let finalText = "";
   let failed = false;
-  recognition?.abort();
+  cancelListening();
   const r = new Ctor();
   recognition = r;
   r.lang = "en-IN";
@@ -402,9 +552,11 @@ export function hear(done: (text: string) => void) {
     finalText = Array.from(e.results)
       .map((x) => x[0]?.transcript ?? "")
       .join(" ");
-    useAyra.setState({ heard: finalText });
+    if (recognition === r) useAyra.setState({ heard: finalText, mood: moodOf(finalText) });
   };
   r.onerror = (e) => {
+    // A session we cancelled ourselves has nothing to report.
+    if (recognition !== r || e.error === "aborted") return;
     failed = true;
     const blocked = e.error === "not-allowed" || e.error === "service-not-allowed";
     useAyra.setState({
@@ -416,11 +568,14 @@ export function hear(done: (text: string) => void) {
     });
   };
   r.onend = () => {
-    if (recognition === r) recognition = null;
-    useAyra.setState({ mode: "idle", heard: "" });
+    if (recognition !== r) return;
+    recognition = null;
+    if (useAyra.getState().mode === "listening") useAyra.setState({ mode: "idle", heard: "" });
     if (!failed && finalText) done(finalText);
+    else nothing?.();
   };
-  useAyra.setState({ mode: "listening", heard: "", problem: "" });
+  window.clearTimeout(settle);
+  useAyra.setState({ mode: "listening", mood: "neutral", heard: "", problem: "" });
   try {
     r.start();
   } catch {

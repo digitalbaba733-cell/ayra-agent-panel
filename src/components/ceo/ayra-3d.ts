@@ -5,35 +5,70 @@
  * Expressions are the same patches the flat picture uses, read from one sheet.
  */
 
+import type { AvatarFrame } from "@/lib/ceo/avatar/frame";
+
 /** Each expression: where it sits on the portrait and where it is on the sheet (x, y, w, h). */
 export const FACES = [
-  { name: "smile", at: [0.347222, 0.4375, 0.298611, 0.101562], uv: [0.003906, 0.00432, 0.251953, 0.168467] },
-  { name: "happy", at: [0.288194, 0.317383, 0.423611, 0.234375], uv: [0.259766, 0.00432, 0.357422, 0.388769] },
-  { name: "thinking", at: [0.288194, 0.3125, 0.423611, 0.109375], uv: [0.621094, 0.00432, 0.357422, 0.181425] },
-  { name: "left", at: [0.288194, 0.3125, 0.423611, 0.109375], uv: [0.003906, 0.397408, 0.357422, 0.181425] },
-  { name: "right", at: [0.288194, 0.3125, 0.423611, 0.109375], uv: [0.365234, 0.397408, 0.357422, 0.181425] },
-  { name: "down", at: [0.288194, 0.3125, 0.423611, 0.109375], uv: [0.003906, 0.583153, 0.357422, 0.181425] },
-  { name: "calm", at: [0.288194, 0.3125, 0.423611, 0.109375], uv: [0.365234, 0.583153, 0.357422, 0.181425] },
-  { name: "oh", at: [0.381944, 0.451497, 0.234375, 0.10026], uv: [0.726562, 0.583153, 0.197754, 0.166307] },
-  { name: "ah", at: [0.381944, 0.451497, 0.234375, 0.10026], uv: [0.003906, 0.768898, 0.197754, 0.166307] },
-  { name: "ee", at: [0.364583, 0.451497, 0.269097, 0.136719], uv: [0.205566, 0.768898, 0.227051, 0.226782] },
-  { name: "closed", at: [0.308449, 0.336914, 0.385995, 0.078125], uv: [0.436523, 0.768898, 0.325684, 0.12959] },
+  {
+    name: "smile",
+    at: [0.347222, 0.4375, 0.298611, 0.101562],
+    uv: [0.003906, 0.00432, 0.251953, 0.168467],
+  },
+  {
+    name: "happy",
+    at: [0.288194, 0.317383, 0.423611, 0.234375],
+    uv: [0.259766, 0.00432, 0.357422, 0.388769],
+  },
+  {
+    name: "thinking",
+    at: [0.288194, 0.3125, 0.423611, 0.109375],
+    uv: [0.621094, 0.00432, 0.357422, 0.181425],
+  },
+  {
+    name: "left",
+    at: [0.288194, 0.3125, 0.423611, 0.109375],
+    uv: [0.003906, 0.397408, 0.357422, 0.181425],
+  },
+  {
+    name: "right",
+    at: [0.288194, 0.3125, 0.423611, 0.109375],
+    uv: [0.365234, 0.397408, 0.357422, 0.181425],
+  },
+  {
+    name: "down",
+    at: [0.288194, 0.3125, 0.423611, 0.109375],
+    uv: [0.003906, 0.583153, 0.357422, 0.181425],
+  },
+  {
+    name: "calm",
+    at: [0.288194, 0.3125, 0.423611, 0.109375],
+    uv: [0.365234, 0.583153, 0.357422, 0.181425],
+  },
+  {
+    name: "oh",
+    at: [0.381944, 0.451497, 0.234375, 0.10026],
+    uv: [0.726562, 0.583153, 0.197754, 0.166307],
+  },
+  {
+    name: "ah",
+    at: [0.381944, 0.451497, 0.234375, 0.10026],
+    uv: [0.003906, 0.768898, 0.197754, 0.166307],
+  },
+  {
+    name: "ee",
+    at: [0.364583, 0.451497, 0.269097, 0.136719],
+    uv: [0.205566, 0.768898, 0.227051, 0.226782],
+  },
+  {
+    name: "closed",
+    at: [0.308449, 0.336914, 0.385995, 0.078125],
+    uv: [0.436523, 0.768898, 0.325684, 0.12959],
+  },
 ] as const;
 export type FaceName = (typeof FACES)[number]["name"];
 
-export type Pose = {
-  /** Degrees. */
-  yaw: number;
-  pitch: number;
-  roll: number;
-  /** Shift, in percent of her width and height. */
-  x: number;
-  y: number;
-  scale: number;
-};
-
 export type Ayra3D = {
-  draw: (pose: Pose, faces: readonly number[], listening: number, seconds: number) => void;
+  draw: (frame: AvatarFrame, faces: readonly number[], listening: number, jaw: number) => void;
   dispose: () => void;
 };
 
@@ -46,6 +81,8 @@ uniform vec3 u_rot;
 uniform vec2 u_shift;
 uniform float u_scale;
 uniform float u_breath;
+uniform float u_jaw;
+uniform float u_shoulders;
 out vec2 v_uv;
 void main() {
   v_uv = a_uv;
@@ -60,6 +97,13 @@ void main() {
   float chest = smoothstep(0.56, 0.92, a_uv.y);
   p.x *= 1.0 + 0.007 * u_breath * chest;
   p.y -= 0.0035 * u_breath * (0.35 + chest);
+  // Her jaw drops a little as her mouth opens: only between her lower lip and her chin.
+  float jaw = smoothstep(0.488, 0.508, a_uv.y) * (1.0 - smoothstep(0.55, 0.578, a_uv.y))
+    * (1.0 - smoothstep(0.07, 0.15, abs(a_uv.x - 0.496)));
+  p.y += 0.0055 * u_jaw * jaw;
+  // Her shoulders rise and fall on their own, apart from her head and neck.
+  float shoulder = smoothstep(0.6, 0.74, a_uv.y) * smoothstep(0.1, 0.32, abs(a_uv.x - 0.5));
+  p.y -= 0.004 * u_shoulders * shoulder;
   // She turns about the base of her neck.
   vec3 pivot = vec3(0.0, 0.1, -0.07);
   vec3 q = (p - pivot) * u_scale;
@@ -86,12 +130,16 @@ uniform float u_on[${N}];
 out vec4 color;
 void main() {
   vec3 c = texture(u_portrait, v_uv).rgb;
+  // Taken here, outside any branch: inside one, the patches get thin lines along their edges.
+  vec2 dx = dFdx(v_uv);
+  vec2 dy = dFdy(v_uv);
   if (u_listen > 0.003) c = mix(c, texture(u_listening, v_uv).rgb, u_listen);
   for (int i = 0; i < ${N}; i++) {
     if (u_on[i] < 0.003) continue;
     vec2 q = (v_uv - u_at[i].xy) / u_at[i].zw;
     if (q.x < 0.0 || q.x > 1.0 || q.y < 0.0 || q.y > 1.0) continue;
-    vec4 s = texture(u_faces, u_uv[i].xy + q * u_uv[i].zw);
+    vec2 k = u_uv[i].zw / u_at[i].zw;
+    vec4 s = textureGrad(u_faces, u_uv[i].xy + q * u_uv[i].zw, dx * k, dy * k);
     c = mix(c, s.rgb, s.a * u_on[i]);
   }
   color = vec4(c, 1.0);
@@ -195,6 +243,8 @@ export async function createAyra3D(
   const uScale = u("u_scale");
   const uBreath = u("u_breath");
   const uListen = u("u_listen");
+  const uJaw = u("u_jaw");
+  const uShoulders = u("u_shoulders");
   const uOn = u("u_on");
   const on = new Float32Array(N);
   const rad = Math.PI / 180;
@@ -207,7 +257,9 @@ export async function createAyra3D(
   canvas.addEventListener("webglcontextlost", onLost);
 
   return {
-    draw(pose, faces, listening, seconds) {
+    draw(frame, faces, listening, jaw) {
+      // In 3D her head really turns, so it can turn further than the flat picture could tilt.
+      const { head } = frame;
       if (gone) return;
       const ratio = Math.min(2, window.devicePixelRatio || 1);
       const w = Math.max(1, Math.round(canvas.clientWidth * ratio));
@@ -216,13 +268,22 @@ export async function createAyra3D(
         canvas.width = w;
         canvas.height = h;
       }
+      // Set up again on each draw: a second set-up on the same canvas may have run since.
+      gl.useProgram(prog);
+      gl.bindVertexArray(vao);
+      textures.forEach((t, unit) => {
+        gl.activeTexture(gl.TEXTURE0 + unit);
+        gl.bindTexture(gl.TEXTURE_2D, t);
+      });
       gl.viewport(0, 0, w, h);
       gl.clearColor(0, 0, 0, 0);
       gl.clear(gl.COLOR_BUFFER_BIT);
-      gl.uniform3f(uRot, pose.yaw * rad, pose.pitch * rad, pose.roll * rad);
-      gl.uniform2f(uShift, (pose.x / 100) * 0.5625, pose.y / 100);
-      gl.uniform1f(uScale, pose.scale);
-      gl.uniform1f(uBreath, Math.sin(seconds * 1.12));
+      gl.uniform3f(uRot, head.yaw * 1.7 * rad, head.pitch * 1.6 * rad, head.roll * 1.1 * rad);
+      gl.uniform2f(uShift, (head.x / 100) * 0.5625, head.y / 100);
+      gl.uniform1f(uScale, head.scale);
+      gl.uniform1f(uBreath, frame.breath);
+      gl.uniform1f(uJaw, jaw);
+      gl.uniform1f(uShoulders, frame.shoulders);
       gl.uniform1f(uListen, listening);
       for (let i = 0; i < N; i++) on[i] = faces[i] ?? 0;
       gl.uniform1fv(uOn, on);
