@@ -10,6 +10,7 @@ import listening from "@/assets/ayra-listening-hd.webp.asset.json";
 import lookDown from "@/assets/ayra-look-down-hd.webp.asset.json";
 import lookLeft from "@/assets/ayra-look-left-hd.webp.asset.json";
 import lookRight from "@/assets/ayra-look-right-hd.webp.asset.json";
+import exprArt from "@/assets/ayra-expressions.webp.asset.json";
 import mouthAh from "@/assets/ayra-mouth-ah-hd.webp.asset.json";
 import mouthEe from "@/assets/ayra-mouth-ee-hd.webp.asset.json";
 import mouthOh from "@/assets/ayra-mouth-oh-hd.webp.asset.json";
@@ -17,6 +18,15 @@ import portrait from "@/assets/ayra-portrait-hd.webp.asset.json";
 import smileArt from "@/assets/ayra-smile-hd.webp.asset.json";
 import thinkingArt from "@/assets/ayra-thinking-hd.webp.asset.json";
 import { AYRA_VRM_URL } from "@/lib/ceo/avatar/config";
+import {
+  CHANNELS,
+  express,
+  expressionOf,
+  useExpression,
+  type ExpressionId,
+  type FaceChannels,
+  type Move,
+} from "@/lib/ceo/avatar/expression";
 import type { AvatarFrame } from "@/lib/ceo/avatar/frame";
 import { useCeo } from "@/lib/ceo/store";
 import { useAyra } from "@/lib/ceo/voice";
@@ -52,6 +62,15 @@ const PACE: Record<FaceName, number> = {
   closed: 0,
 };
 
+// Small expressions she slips in on her own while nothing is happening.
+const PLAYFUL: ExpressionId[] = ["gentle", "wink", "mischievous", "cute", "curious", "smile"];
+const MOOD_FACE = {
+  warm: "happy",
+  sorry: "disappointed",
+  concern: "serious",
+  curious: "curious",
+} as const;
+
 const rnd = (a: number, b: number) => a + Math.random() * (b - a);
 const clamp = (n: number) => Math.max(-1, Math.min(1, n));
 // How long she waits between blinks, by what she is doing: people blink less while thinking.
@@ -79,6 +98,7 @@ export function AyraFigure({ className }: { className?: string }) {
   const phrase = useAyra((s) => s.phrase);
   const cuts = useAyra((s) => s.cuts);
   const motion = useCeo((s) => s.prefs.motion);
+  const expression = useExpression((s) => s.id);
   const where = useRouterState({ select: (s) => s.location.searchStr });
   // Her eyelids: 0 open, 1 half way, 2 shut. A blink passes through half way both ways.
   const [lid, setLid] = useState<0 | 1 | 2>(0);
@@ -125,10 +145,12 @@ export function AyraFigure({ className }: { className?: string }) {
     if (!motion || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     let t = 0;
     const close = (then: () => void) => {
+      // Now and then a slow, contented blink.
+      const slow = Math.random() < 0.12 ? 3 : 1;
       const steps: [0 | 1 | 2, number][] = [
-        [1, 45],
-        [2, rnd(70, 110)],
-        [1, 60],
+        [1, 45 * slow],
+        [2, rnd(70, 110) * slow],
+        [1, 60 * slow],
         [0, 0],
       ];
       const run = (i: number) => {
@@ -184,10 +206,22 @@ export function AyraFigure({ className }: { className?: string }) {
       t = window.setTimeout(shift, rnd(5000, 12000));
     };
     t = window.setTimeout(shift, rnd(5000, 12000));
+    let lastPlay: ExpressionId | null = null;
+    let play = 0;
+    const playful = () => {
+      if (useAyra.getState().mode === "idle" && !document.hidden) {
+        const others = PLAYFUL.filter((id) => id !== lastPlay);
+        lastPlay = others[Math.floor(Math.random() * others.length)] ?? "gentle";
+        express(lastPlay, lastPlay === "wink" ? 1 : 0.75, true);
+      }
+      play = window.setTimeout(playful, rnd(9000, 18000));
+    };
+    play = window.setTimeout(playful, rnd(6000, 11000));
     const greet = window.setTimeout(() => beHappy.current(2600), 700);
     return () => {
       window.clearTimeout(t);
       window.clearTimeout(greet);
+      window.clearTimeout(play);
       window.clearTimeout(calmOff);
       setCalm(false);
       window.clearTimeout(happyOff.current);
@@ -201,6 +235,11 @@ export function AyraFigure({ className }: { className?: string }) {
     if (mode !== "idle") blinkNow.current();
     // Having said her piece, she smiles at the Boss.
     if (mode === "idle" && was.current === "speaking") beHappy.current(2400);
+    // Her face while she listens, and as she starts to answer, follows the conversation.
+    if (mode === "listening") express("eyebrows", 0.45, true);
+    const feel = useAyra.getState().mood;
+    if (mode === "speaking" && feel !== "neutral" && !useExpression.getState().id)
+      express(MOOD_FACE[feel], 0.6, true);
     was.current = mode;
   }, [mode]);
 
@@ -227,11 +266,8 @@ export function AyraFigure({ className }: { className?: string }) {
     const el = pose.current;
     if (!el) return;
     const still = !motion || window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    if (still) {
-      el.style.removeProperty("transform");
-      // A model still has to be drawn, to move its lips; the portrait does that without this.
-      if (!AYRA_VRM_URL) return;
-    }
+    // With movement off she is still drawn, so lips and expressions show on a quiet head.
+    if (still) el.style.removeProperty("transform");
     const phase = Array.from({ length: 6 }, () => rnd(0, Math.PI * 2));
     const wave = (t: number, speed: number, i: number) => Math.sin(t * speed + (phase[i] ?? 0));
     const cur = { yaw: 0, pitch: 0, roll: 0, x: 0, y: 0, scale: 1.03 };
@@ -271,13 +307,14 @@ export function AyraFigure({ className }: { className?: string }) {
           setModelled(true);
         }
       });
-    if (stage.current && !still)
+    if (stage.current)
       void createAyra3D(
         stage.current,
         {
           portrait: portrait.url,
           listening: listening.url,
           faces: facesArt.url,
+          expressions: exprArt.url,
           depth: depthArt.url,
         },
         () => {
@@ -291,6 +328,8 @@ export function AyraFigure({ className }: { className?: string }) {
           setSolid(true);
         }
       });
+    const detail = Object.fromEntries(CHANNELS.map((c) => [c, 0])) as FaceChannels;
+    const extra: Move = { yaw: 0, pitch: 0, roll: 0, scale: 0, y: 0, shoulders: 0 };
     // With nothing to follow, her eyes wander off for a moment now and then, as people's do.
     let wander = { x: 0, y: 0, until: 0 };
     let nextWander = performance.now() + rnd(5000, 9000);
@@ -372,10 +411,31 @@ export function AyraFigure({ className }: { className?: string }) {
         if (now < wander.until) look = wander;
       }
 
+      // The expression she is showing: her face, head and eyes ease into it and out again.
+      const shownNow = useExpression.getState();
+      const preset = shownNow.id ? expressionOf(shownNow.id) : null;
+      const since = Math.max(0, (now - shownNow.at) / 1000);
+      const power = shownNow.strength;
+      if (preset?.look) look = preset.look(since);
+      const faceNow = typeof preset?.face === "function" ? preset.face(since) : preset?.face;
+      let settled = true;
+      for (const c of CHANNELS) {
+        const to = (faceNow?.[c] ?? 0) * power;
+        const lids = c === "shut" || c === "winkL" || c === "winkR";
+        detail[c] += (to - detail[c]) * (1 - Math.exp(-dt * (lids ? 16 : 8)));
+        if (Math.abs(to - detail[c]) > 0.05) settled = false;
+      }
+      const moveNow = preset?.move?.(since);
+      for (const k of Object.keys(extra) as (keyof Move)[]) {
+        const to = still ? 0 : (moveNow?.[k] ?? 0) * power;
+        extra[k] += (to - extra[k]) * (1 - Math.exp(-dt * 12));
+      }
+      if (stage.current) stage.current.dataset["settled"] = settled ? (shownNow.id ?? "none") : "";
+
       // Her eyes jump to what she looks at; a little slack stops them flickering at the edges.
       const far = eyes === "ahead" ? 0.26 : 0.15;
       const want: Gaze =
-        doing === "thinking" || still
+        (doing === "thinking" && !preset?.look) || still
           ? "ahead"
           : look.x < -far
             ? "left"
@@ -453,17 +513,28 @@ export function AyraFigure({ className }: { className?: string }) {
         mood: feel,
         viseme: mouth,
         open,
-        blink: wanted.closed ? 1 : f.half ? 0.5 : 0,
+        blink: Math.max(detail.shut, wanted.closed ? 1 : f.half ? 0.5 : 0),
         look: eye,
         face: {
-          happy: Math.max(wanted.happy, wanted.smile * 0.45),
+          happy: Math.max(wanted.happy, wanted.smile * 0.45, detail.happy, detail.laughUp),
           relaxed: wanted.calm,
-          sad: feel === "sorry" && doing === "speaking" ? 0.35 : 0,
-          surprised: recoil * 0.4,
+          sad: Math.max(detail.sadUp, feel === "sorry" && doing === "speaking" ? 0.35 : 0),
+          surprised: Math.max(detail.surprisedUp, recoil * 0.4),
+          angry: detail.angryUp,
         },
-        head: still ? { yaw: 0, pitch: 0, roll: 0, x: 0, y: 0, scale: 1 } : cur,
+        detail,
+        head: still
+          ? { yaw: 0, pitch: 0, roll: 0, x: 0, y: 0, scale: 1 }
+          : {
+              yaw: cur.yaw + extra.yaw,
+              pitch: cur.pitch + extra.pitch,
+              roll: cur.roll + extra.roll,
+              x: cur.x,
+              y: cur.y + extra.y,
+              scale: cur.scale + extra.scale,
+            },
         breath: still ? 0 : breath,
-        shoulders: still ? 0 : breath * 0.45 + lift * 0.7 + kick * 0.35 + recoil,
+        shoulders: still ? 0 : breath * 0.45 + lift * 0.7 + kick * 0.35 + recoil + extra.shoulders,
       };
       if (model) model.draw(avatar, t);
       else if (body) {

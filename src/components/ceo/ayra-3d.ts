@@ -73,6 +73,24 @@ export type Ayra3D = {
 };
 
 const N = FACES.length;
+/** Where the mouth shapes start: her other expressions are laid under them. */
+const MOUTHS = 7;
+const CLOSED = N - 1;
+
+// The new faces: eyes and brows, then mouth and cheeks, of each, as boxes on her portrait.
+const EXPRESSIONS = ["laugh", "surprised", "sad", "angry", "smirk"] as const;
+const crop = (x0: number, y0: number, x1: number, y1: number) => [
+  (408 + x0 * (912 / 1024)) / 1728,
+  (880 + y0 * (912 / 1024)) / 3072,
+  ((x1 - x0) * (912 / 1024)) / 1728,
+  ((y1 - y0) * (912 / 1024)) / 3072,
+];
+const E = EXPRESSIONS.length;
+const EX_AT = EXPRESSIONS.flatMap(() => [...crop(130, 60, 894, 460), ...crop(170, 440, 850, 980)]);
+const EX_UV = EXPRESSIONS.flatMap((_, i) => {
+  const x = (i * 384 + 1) / 1920;
+  return [x, 1 / 480, 382 / 1920, 200 / 480, x, 205 / 480, 340 / 1920, 270 / 480];
+});
 
 const VERT = `#version 300 es
 in vec2 a_uv;
@@ -127,21 +145,76 @@ uniform float u_listen;
 uniform vec4 u_at[${N}];
 uniform vec4 u_uv[${N}];
 uniform float u_on[${N}];
+uniform sampler2D u_expr;
+uniform vec4 u_exat[${E * 2}];
+uniform vec4 u_exuv[${E * 2}];
+uniform float u_exon[${E * 2}];
+uniform vec2 u_wink;
+uniform vec2 u_brow;
+uniform vec2 u_corner;
+uniform float u_cheek;
+uniform float u_upper;
 out vec4 color;
+float spot(vec2 at, vec2 r) {
+  vec2 d = (v_uv - at) / r;
+  return exp(-dot(d, d));
+}
 void main() {
-  vec3 c = texture(u_portrait, v_uv).rgb;
+  // Brows, cheeks and mouth corners lift: each spot shows what lies a little below it.
+  float lift =
+    0.010 * (u_brow.x * spot(vec2(0.385, 0.343), vec2(0.075, 0.022))
+      + u_brow.y * spot(vec2(0.605, 0.343), vec2(0.075, 0.022)))
+    + 0.007 * u_cheek * (spot(vec2(0.375, 0.432), vec2(0.07, 0.028))
+      + spot(vec2(0.625, 0.432), vec2(0.07, 0.028)))
+    + 0.008 * (u_corner.x * spot(vec2(0.432, 0.49), vec2(0.035, 0.017))
+      + u_corner.y * spot(vec2(0.565, 0.49), vec2(0.035, 0.017)));
+  vec2 p = v_uv + vec2(0.0, lift);
+  vec3 c = texture(u_portrait, p).rgb;
   // Taken here, outside any branch: inside one, the patches get thin lines along their edges.
   vec2 dx = dFdx(v_uv);
   vec2 dy = dFdy(v_uv);
-  if (u_listen > 0.003) c = mix(c, texture(u_listening, v_uv).rgb, u_listen);
-  for (int i = 0; i < ${N}; i++) {
-    if (u_on[i] < 0.003) continue;
-    vec2 q = (v_uv - u_at[i].xy) / u_at[i].zw;
+  if (u_listen > 0.003) c = mix(c, texture(u_listening, p).rgb, u_listen);
+  for (int i = 0; i < ${MOUTHS}; i++) {
+    float on = u_on[i];
+    vec2 q = (p - u_at[i].xy) / u_at[i].zw;
+    if (on < 0.003) continue;
     if (q.x < 0.0 || q.x > 1.0 || q.y < 0.0 || q.y > 1.0) continue;
     vec2 k = u_uv[i].zw / u_at[i].zw;
     vec4 s = textureGrad(u_faces, u_uv[i].xy + q * u_uv[i].zw, dx * k, dy * k);
-    c = mix(c, s.rgb, s.a * u_on[i]);
+    c = mix(c, s.rgb, s.a * on);
   }
+  for (int i = 0; i < ${E * 2}; i++) {
+    if (u_exon[i] < 0.003) continue;
+    vec2 q = (p - u_exat[i].xy) / u_exat[i].zw;
+    if (q.x < 0.0 || q.x > 1.0 || q.y < 0.0 || q.y > 1.0) continue;
+    vec2 k = u_exuv[i].zw / u_exat[i].zw;
+    vec4 s = textureGrad(u_expr, u_exuv[i].xy + q * u_exuv[i].zw, dx * k, dy * k);
+    c = mix(c, s.rgb, s.a * u_exon[i]);
+  }
+  for (int i = ${MOUTHS}; i < ${N}; i++) {
+    float on = u_on[i];
+    vec2 q = (p - u_at[i].xy) / u_at[i].zw;
+    if (i == ${CLOSED}) {
+      // One eye alone for a wink, and her brows stay as the expression has them.
+      float left = smoothstep(0.56, 0.44, q.x);
+      on = max(on, max(u_wink.x * left, u_wink.y * (1.0 - left)));
+      on *= mix(1.0, smoothstep(0.12, 0.3, q.y), u_upper);
+    }
+    if (on < 0.003) continue;
+    if (q.x < 0.0 || q.x > 1.0 || q.y < 0.0 || q.y > 1.0) continue;
+    vec2 k = u_uv[i].zw / u_at[i].zw;
+    vec4 s = textureGrad(u_faces, u_uv[i].xy + q * u_uv[i].zw, dx * k, dy * k);
+    c = mix(c, s.rgb, s.a * on);
+  }
+  // Her hair is white and clean, and her skin has a soft, fresh glow.
+  float l = dot(c, vec3(0.299, 0.587, 0.114));
+  float hi = max(c.r, max(c.g, c.b));
+  float sat = (hi - min(c.r, min(c.g, c.b))) / max(hi, 0.001);
+  float warm = smoothstep(0.035, 0.11, c.r - c.b);
+  float hair = smoothstep(0.26, 0.5, l) * (1.0 - smoothstep(0.14, 0.26, sat)) * (1.0 - warm);
+  vec3 white = vec3(min(1.0, pow(l, 0.66) * 1.04)) * vec3(0.99, 0.998, 1.015);
+  c = mix(c, white, hair * 0.85);
+  c += (1.0 - c) * vec3(0.16, 0.13, 0.11) * warm * smoothstep(0.3, 0.65, l);
   color = vec4(c, 1.0);
 }`;
 
@@ -156,14 +229,16 @@ const load = (src: string) =>
 /** Sets her up on the canvas; gives null where the browser can't draw her this way. */
 export async function createAyra3D(
   canvas: HTMLCanvasElement,
-  art: { portrait: string; listening: string; faces: string; depth: string },
+  art: { portrait: string; listening: string; faces: string; depth: string; expressions: string },
   lost: () => void,
 ): Promise<Ayra3D | null> {
   const gl = canvas.getContext("webgl2", { antialias: true, alpha: true });
   if (!gl) return null;
   let images: HTMLImageElement[];
   try {
-    images = await Promise.all([art.portrait, art.listening, art.faces, art.depth].map(load));
+    images = await Promise.all(
+      [art.portrait, art.listening, art.faces, art.depth, art.expressions].map(load),
+    );
   } catch {
     return null;
   }
@@ -238,6 +313,16 @@ export async function createAyra3D(
   gl.uniform1i(u("u_depth"), 3);
   gl.uniform4fv(u("u_at"), new Float32Array(FACES.flatMap((f) => [...f.at])));
   gl.uniform4fv(u("u_uv"), new Float32Array(FACES.flatMap((f) => [...f.uv])));
+  gl.uniform1i(u("u_expr"), 4);
+  gl.uniform4fv(u("u_exat"), new Float32Array(EX_AT));
+  gl.uniform4fv(u("u_exuv"), new Float32Array(EX_UV));
+  const uExOn = u("u_exon");
+  const uWink = u("u_wink");
+  const uBrow = u("u_brow");
+  const uCorner = u("u_corner");
+  const uCheek = u("u_cheek");
+  const uUpper = u("u_upper");
+  const exOn = new Float32Array(E * 2);
   const uRot = u("u_rot");
   const uShift = u("u_shift");
   const uScale = u("u_scale");
@@ -286,6 +371,33 @@ export async function createAyra3D(
       gl.uniform1f(uShoulders, frame.shoulders);
       gl.uniform1f(uListen, listening);
       for (let i = 0; i < N; i++) on[i] = faces[i] ?? 0;
+      const d = frame.detail;
+      const clip = (v: number) => Math.min(1, Math.max(0, v));
+      // Lips that are speaking take over from the expression's mouth.
+      const talk = clip(1 - frame.open * 2.5 * (frame.viseme === "closed" ? 0 : 1));
+      EXPRESSIONS.forEach((name, i) => {
+        exOn[i * 2] = clip(d?.[`${name}Up`] ?? 0);
+        exOn[i * 2 + 1] = clip(d?.[`${name}Low`] ?? 0) * talk;
+      });
+      const upper = clip(exOn.reduce((sum, v, i) => (i % 2 ? sum : sum + v), 0));
+      const lower = clip(exOn.reduce((sum, v, i) => (i % 2 ? sum + v : sum), 0));
+      const happy = d?.happy ?? 0;
+      // Her earlier faces make way for the new ones where they cover the same place.
+      FACES.forEach((face, i) => {
+        const have = on[i] ?? 0;
+        if (face.name === "smile")
+          on[i] = Math.max(have, d?.smile ?? 0) * (1 - lower) * (1 - happy) * talk;
+        else if (face.name === "happy") on[i] = Math.max(have, happy) * (1 - upper);
+        else if (face.name === "thinking") on[i] = Math.max(have, d?.think ?? 0) * (1 - upper);
+        else if (i < MOUTHS) on[i] = have * (1 - upper);
+      });
+      on[CLOSED] = Math.max(on[CLOSED] ?? 0, d?.shut ?? 0);
+      gl.uniform1fv(uExOn, exOn);
+      gl.uniform2f(uWink, clip(d?.winkL ?? 0), clip(d?.winkR ?? 0));
+      gl.uniform2f(uBrow, d?.browL ?? 0, d?.browR ?? 0);
+      gl.uniform2f(uCorner, d?.cornerL ?? 0, d?.cornerR ?? 0);
+      gl.uniform1f(uCheek, d?.cheek ?? 0);
+      gl.uniform1f(uUpper, upper);
       gl.uniform1fv(uOn, on);
       gl.drawElements(gl.TRIANGLES, idx.length, gl.UNSIGNED_SHORT, 0);
     },

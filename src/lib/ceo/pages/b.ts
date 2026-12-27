@@ -182,7 +182,12 @@ export const B: Record<string, Page[]> = {
         "What AYRA remembers",
         [
           ["The Boss prefers short morning briefings", "AYRA, saved 2 Dec", "Pinned", "lime"],
-          ["Zenith Traders pays on the 5th of each month", "Shared with Ledger and Nova", "Shared", "mint"],
+          [
+            "Zenith Traders pays on the 5th of each month",
+            "Shared with Ledger and Nova",
+            "Shared",
+            "mint",
+          ],
           ["Launches happen on Mondays", "AYRA, saved 16 Dec"],
           ["Refunds always need a decision", "Shared with every agent", "Shared", "mint"],
         ],
@@ -245,7 +250,12 @@ export const B: Record<string, Page[]> = {
       "gaps",
       "Gaps",
       list("Questions agents could not answer", [
-        ["What is the refund period for yearly plans?", "Asked 6 times by Halo", "No article", "red"],
+        [
+          "What is the refund period for yearly plans?",
+          "Asked 6 times by Halo",
+          "No article",
+          "red",
+        ],
         ["Which clients have a custom contract?", "Asked 3 times by Nova", "No article", "red"],
         ["How do we name release versions?", "Asked 2 times by Forge", "Out of date", "lime"],
       ]),
@@ -369,22 +379,18 @@ export const B: Record<string, Page[]> = {
   ],
 
   code: [
-    page(
-      "run",
-      "Run",
-      [
-        terminal(
-          "Script",
-          [
-            "const orders = await load('orders.csv');",
-            "const total = orders.reduce((n, o) => n + o.amount, 0);",
-            "console.log(`Orders: ${orders.length}, total: ${total}`);",
-          ],
-          "Describe what to run",
-        ),
-        terminal("Result", ["Orders: 128, total: 412600", "Finished in 0.4 s, memory 38 MB"]),
-      ],
-    ),
+    page("run", "Run", [
+      terminal(
+        "Script",
+        [
+          "const orders = await load('orders.csv');",
+          "const total = orders.reduce((n, o) => n + o.amount, 0);",
+          "console.log(`Orders: ${orders.length}, total: ${total}`);",
+        ],
+        "Describe what to run",
+      ),
+      terminal("Result", ["Orders: 128, total: 412600", "Finished in 0.4 s, memory 38 MB"]),
+    ]),
     page(
       "runs",
       "History",
@@ -491,22 +497,18 @@ export const B: Record<string, Page[]> = {
   ],
 
   research: [
-    page(
-      "search",
-      "Search",
-      [
-        fields("Ask a research question", [
-          ["Question", "What do competitors charge per user?"],
-          ["Give to", "Scout"],
-          ["Depth", "Thorough"],
-        ]),
-        list("Results", [
-          ["Competitor A pricing", "example.com, three plans from 499 to 2,999", "Source", "iris"],
-          ["Competitor B pricing", "example.org, per-user price, yearly discount", "Source", "iris"],
-          ["Industry price report", "example.net, average price rose 8%", "Source", "iris"],
-        ]),
-      ],
-    ),
+    page("search", "Search", [
+      fields("Ask a research question", [
+        ["Question", "What do competitors charge per user?"],
+        ["Give to", "Scout"],
+        ["Depth", "Thorough"],
+      ]),
+      list("Results", [
+        ["Competitor A pricing", "example.com, three plans from 499 to 2,999", "Source", "iris"],
+        ["Competitor B pricing", "example.org, per-user price, yearly discount", "Source", "iris"],
+        ["Industry price report", "example.net, average price rose 8%", "Source", "iris"],
+      ]),
+    ]),
     page(
       "reports",
       "Reports",

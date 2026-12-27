@@ -64,6 +64,7 @@ export function AgentSidebar({
   agent,
   avatar,
   corner,
+  drawer,
   open,
 }: {
   agent: Agent;
@@ -71,6 +72,8 @@ export function AgentSidebar({
   avatar?: ReactNode;
   /** Only for a screen with no other way out of the sidebar, such as a phone. */
   corner?: ReactNode;
+  /** Extra controls shown above the open tool. */
+  drawer?: ReactNode;
   /** Opens a page the agent points at. */
   open?: (view: string) => void;
 }) {
@@ -81,6 +84,10 @@ export function AgentSidebar({
   useEffect(() => {
     if (tool) scroller.current?.scrollTo({ top: 0 });
   }, [tool]);
+  const extra = Boolean(drawer);
+  useEffect(() => {
+    if (extra) scroller.current?.scrollTo({ top: 0 });
+  }, [extra]);
   const status = STATUS[deskStatus(desk, agent.on ?? true)];
   // The Boss drags the bars between sections to give each the height they want.
   const panel = useRef<HTMLElement>(null);
@@ -88,9 +95,7 @@ export function AgentSidebar({
   const sizes = useCeo((s) => s.sizes);
   const quiet = useCeo((s) => s.quiet);
   const setAvatar = (share: number) =>
-    quiet(
-      (s) => void (s.sizes.avatar = clampSize(share, AVATAR_SHARE.min, AVATAR_SHARE.max)),
-    );
+    quiet((s) => void (s.sizes.avatar = clampSize(share, AVATAR_SHARE.min, AVATAR_SHARE.max)));
   const toolMax = () => (panel.current?.clientHeight ?? 600) * TOOL_HEIGHT.maxShare;
   const setToolHeight = (px: number) =>
     quiet((s) => void (s.sizes.tool = clampSize(px, TOOL_HEIGHT.min, toolMax())));
@@ -195,6 +200,7 @@ export function AgentSidebar({
           ref={scroller}
           className="flex min-h-0 flex-1 flex-col overflow-x-hidden overflow-y-auto overscroll-contain"
         >
+          {drawer}
           {tool && (
             <section
               ref={toolBox}

@@ -1,6 +1,7 @@
 import { create } from "zustand";
 
 import { listenTo, shapeFromSound } from "./avatar/audio-lipsync";
+import { clearExpression, express, reactionTo } from "./avatar/expression";
 import type { AyraMode, Mood, Viseme } from "./avatar/frame";
 import { moodOf } from "./avatar/mood";
 import { answer } from "./ayra";
@@ -179,6 +180,7 @@ function cutOff() {
 
 /** STOP: her voice and lips stop at once, and what she was saying is dropped. */
 export function stopAyra() {
+  clearExpression();
   cancelListening();
   const { mode, held } = useAyra.getState();
   hush();
@@ -187,6 +189,7 @@ export function stopAyra() {
 
 /** WAIT / PAUSE: she falls silent mid-sentence, or holds an answer she is still thinking about. */
 export function pauseAyra() {
+  clearExpression();
   const { mode } = useAyra.getState();
   if (mode === "speaking") {
     window.clearInterval(ticker);
@@ -491,6 +494,10 @@ export function tellAyra(text: string, open?: (view: string) => void, as?: strin
   cancelListening();
   cutShort();
   hush();
+  // Her face answers the Boss before her words do.
+  clearExpression();
+  const feeling = reactionTo(said);
+  if (feeling) express(feeling, 0.9, true);
   const partner = as ?? "ayra";
   const mine = turn;
   const add = (who: "boss" | "ayra", line: string, view?: string) =>

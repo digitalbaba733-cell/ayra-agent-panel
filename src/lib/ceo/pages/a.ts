@@ -84,24 +84,20 @@ export const A: Record<string, Page[]> = {
         { add: "Create agent", act: "Manage", mono: true },
       ),
     ),
-    page(
-      "create",
-      "Create",
-      [
-        fields("New agent", [
-          ["Name", "Atlas"],
-          ["Role", "Marketing"],
-          ["Reports to", "Nova"],
-          ["Model", "Default"],
-        ]),
-        switches("Starting abilities", [
-          ["Write messages", "Emails, replies and notes", true],
-          ["Research", "Search and read the web", true],
-          ["Build software", "Write and run code", false],
-          ["Use the browser", "Open and act on websites", false],
-        ]),
-      ],
-    ),
+    page("create", "Create", [
+      fields("New agent", [
+        ["Name", "Atlas"],
+        ["Role", "Marketing"],
+        ["Reports to", "Nova"],
+        ["Model", "Default"],
+      ]),
+      switches("Starting abilities", [
+        ["Write messages", "Emails, replies and notes", true],
+        ["Research", "Search and read the web", true],
+        ["Build software", "Write and run code", false],
+        ["Use the browser", "Open and act on websites", false],
+      ]),
+    ]),
     page(
       "lifecycle",
       "Lifecycle",
@@ -131,25 +127,21 @@ export const A: Record<string, Page[]> = {
         { act: "Open", mono: true },
       ),
     ),
-    page(
-      "persona",
-      "Persona",
-      [
-        fields("Nova's persona", [
-          ["Display name", "Nova"],
-          ["Role", "Sales"],
-          ["Tone of voice", "Warm and persuasive"],
-          ["Goal", "Win and keep clients"],
-          ["Never does", "Promise a price without approval"],
-        ]),
-        meters("Strengths", [
-          ["Writing", 92, "Excellent"],
-          ["Research", 74, "Good"],
-          ["Negotiation", 81, "Very good"],
-          ["Numbers", 48, "Fair"],
-        ]),
-      ],
-    ),
+    page("persona", "Persona", [
+      fields("Nova's persona", [
+        ["Display name", "Nova"],
+        ["Role", "Sales"],
+        ["Tone of voice", "Warm and persuasive"],
+        ["Goal", "Win and keep clients"],
+        ["Never does", "Promise a price without approval"],
+      ]),
+      meters("Strengths", [
+        ["Writing", 92, "Excellent"],
+        ["Research", 74, "Good"],
+        ["Negotiation", 81, "Very good"],
+        ["Numbers", 48, "Fair"],
+      ]),
+    ]),
     page(
       "record",
       "Track record",
@@ -166,47 +158,39 @@ export const A: Record<string, Page[]> = {
   ],
 
   comms: [
-    page(
-      "inbox",
-      "Inbox",
-      [
-        list(
-          "Conversations",
-          [
-            ["Nova", "The proposal is ready for your review", "2 new", "lime"],
-            ["Forge", "Build passed, deploying to preview", "1 new", "lime"],
-            ["Ledger", "Month-end numbers are attached", "Read", "plain"],
-            ["Halo", "Mail service is back", "Read", "plain"],
-          ],
-          { mono: true, act: "Open" },
-        ),
-        chat(
-          "Nova",
-          [
-            ["Nova", "The proposal for Zenith Traders is ready for your review."],
-            ["me", "Good. What price did you quote?"],
-            ["Nova", "The standard plan with a 10% first-year discount, waiting for approval."],
-            ["me", "Send it to Decision Management and copy Ledger."],
-          ],
-          "Message Nova",
-        ),
-      ],
-    ),
-    page(
-      "broadcast",
-      "Broadcast",
-      [
-        fields("Message every agent", [
-          ["Subject", "Launch moved to Monday"],
-          ["Message", "Finish open work by Friday evening"],
-          ["Send to", "All agents that are on"],
-        ]),
-        log("Earlier broadcasts", [
-          ["Holiday schedule for next week", "AYRA", "18 Dec, 9:00 AM", "info"],
-          ["New rule: every refund needs a decision", "AYRA", "11 Dec, 5:10 PM", "warn"],
-        ]),
-      ],
-    ),
+    page("inbox", "Inbox", [
+      list(
+        "Conversations",
+        [
+          ["Nova", "The proposal is ready for your review", "2 new", "lime"],
+          ["Forge", "Build passed, deploying to preview", "1 new", "lime"],
+          ["Ledger", "Month-end numbers are attached", "Read", "plain"],
+          ["Halo", "Mail service is back", "Read", "plain"],
+        ],
+        { mono: true, act: "Open" },
+      ),
+      chat(
+        "Nova",
+        [
+          ["Nova", "The proposal for Zenith Traders is ready for your review."],
+          ["me", "Good. What price did you quote?"],
+          ["Nova", "The standard plan with a 10% first-year discount, waiting for approval."],
+          ["me", "Send it to Decision Management and copy Ledger."],
+        ],
+        "Message Nova",
+      ),
+    ]),
+    page("broadcast", "Broadcast", [
+      fields("Message every agent", [
+        ["Subject", "Launch moved to Monday"],
+        ["Message", "Finish open work by Friday evening"],
+        ["Send to", "All agents that are on"],
+      ]),
+      log("Earlier broadcasts", [
+        ["Holiday schedule for next week", "AYRA", "18 Dec, 9:00 AM", "info"],
+        ["New rule: every refund needs a decision", "AYRA", "11 Dec, 5:10 PM", "warn"],
+      ]),
+    ]),
     page(
       "rules",
       "Rules",
@@ -240,7 +224,10 @@ export const A: Record<string, Page[]> = {
       chat(
         "Launch plan",
         [
-          ["Orbit", "We have three open items before launch: sign-in, pricing page and the email template."],
+          [
+            "Orbit",
+            "We have three open items before launch: sign-in, pricing page and the email template.",
+          ],
           ["Forge", "Sign-in fix is in review. I need two hours after approval."],
           ["Pixel", "Pricing page design is done, waiting for the final numbers."],
           ["Nova", "Numbers come from Ledger today."],
@@ -253,7 +240,12 @@ export const A: Record<string, Page[]> = {
       "outcomes",
       "Outcomes",
       list("What the rooms concluded", [
-        ["Move the launch to Monday", "Launch plan, sent to Decision Management", "Decision", "lime"],
+        [
+          "Move the launch to Monday",
+          "Launch plan, sent to Decision Management",
+          "Decision",
+          "lime",
+        ],
         ["Keep the 10% first-year discount", "Pricing review", "Agreed", "mint"],
         ["Add a second support agent", "Support backlog", "Proposed", "iris"],
       ]),
@@ -357,32 +349,52 @@ export const A: Record<string, Page[]> = {
       "board",
       "Board",
       board(
-        ["To assign", [["Write the launch email", "No owner yet"], ["Check server costs", "No owner yet"]]],
-        ["Assigned", [["Design the pricing page", "Pixel, tomorrow"], ["Summarise competitor pricing", "Scout, Friday"]]],
-        ["In progress", [["Fix sign-in on the client portal", "Forge, today"], ["Prepare the weekly plan", "Orbit, today"]]],
+        [
+          "To assign",
+          [
+            ["Write the launch email", "No owner yet"],
+            ["Check server costs", "No owner yet"],
+          ],
+        ],
+        [
+          "Assigned",
+          [
+            ["Design the pricing page", "Pixel, tomorrow"],
+            ["Summarise competitor pricing", "Scout, Friday"],
+          ],
+        ],
+        [
+          "In progress",
+          [
+            ["Fix sign-in on the client portal", "Forge, today"],
+            ["Prepare the weekly plan", "Orbit, today"],
+          ],
+        ],
         ["To check", [["Proposal for Zenith Traders", "Nova"]]],
-        ["Done", [["Month-end numbers", "Ledger"], ["Close old tickets", "Halo"]]],
+        [
+          "Done",
+          [
+            ["Month-end numbers", "Ledger"],
+            ["Close old tickets", "Halo"],
+          ],
+        ],
       ),
     ),
-    page(
-      "assign",
-      "Assign",
-      [
-        fields("Delegate a task", [
-          ["Task", "Write the launch email"],
-          ["Give to", "Nova"],
-          ["Due", "Friday"],
-          ["Must be checked by", "AYRA"],
-        ]),
-        meters("Workload", [
-          ["Nova", 70, "3 tasks"],
-          ["Forge", 85, "4 tasks"],
-          ["Pixel", 40, "2 tasks"],
-          ["Ledger", 20, "1 task"],
-          ["Halo", 55, "2 tasks"],
-        ]),
-      ],
-    ),
+    page("assign", "Assign", [
+      fields("Delegate a task", [
+        ["Task", "Write the launch email"],
+        ["Give to", "Nova"],
+        ["Due", "Friday"],
+        ["Must be checked by", "AYRA"],
+      ]),
+      meters("Workload", [
+        ["Nova", 70, "3 tasks"],
+        ["Forge", 85, "4 tasks"],
+        ["Pixel", 40, "2 tasks"],
+        ["Ledger", 20, "1 task"],
+        ["Halo", 55, "2 tasks"],
+      ]),
+    ]),
     page(
       "rules",
       "Rules",

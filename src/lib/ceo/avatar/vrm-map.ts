@@ -22,6 +22,7 @@ export const VRM_EXPRESSIONS = [
   "relaxed",
   "sad",
   "surprised",
+  "angry",
 ] as const;
 
 export type VrmBone = (typeof VRM_BONES)["needed" | "optional"][number];
@@ -62,6 +63,7 @@ export function toVrm(frame: AvatarFrame): VrmPose {
       relaxed: frame.face.relaxed,
       sad: frame.face.sad,
       surprised: frame.face.surprised,
+      angry: frame.face.angry ?? 0,
     },
     bones: {
       head: share(0.6),

@@ -40,7 +40,11 @@ export const list = (title: string, rows: ListRow[], o: ListOptions = {}): Block
   rows,
   ...o,
 });
-export const switches = (title: string, rows: [string, string, boolean][], note?: string): Block => ({
+export const switches = (
+  title: string,
+  rows: [string, string, boolean][],
+  note?: string,
+): Block => ({
   t: "switches",
   title,
   rows,

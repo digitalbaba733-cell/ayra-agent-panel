@@ -29,23 +29,19 @@ export const C: Record<string, Page[]> = {
         { act: "Listen", mono: true },
       ),
     ),
-    page(
-      "speech",
-      "Speech settings",
-      [
-        fields("How AYRA speaks", [
-          ["Language", "English (India)"],
-          ["Speed", "Normal"],
-          ["Pitch", "Slightly high"],
-        ]),
-        switches("Listening", [
-          ["Listen when the microphone is pressed", "Tap to talk", true],
-          ["Wake word", "Start listening on 'AYRA'", false],
-          ["Read replies aloud", "In AYRA's panel", true],
-          ["Understand Hindi", "Mixed Hindi and English", true],
-        ]),
-      ],
-    ),
+    page("speech", "Speech settings", [
+      fields("How AYRA speaks", [
+        ["Language", "English (India)"],
+        ["Speed", "Normal"],
+        ["Pitch", "Slightly high"],
+      ]),
+      switches("Listening", [
+        ["Listen when the microphone is pressed", "Tap to talk", true],
+        ["Wake word", "Start listening on 'AYRA'", false],
+        ["Read replies aloud", "In AYRA's panel", true],
+        ["Understand Hindi", "Mixed Hindi and English", true],
+      ]),
+    ]),
     page(
       "transcripts",
       "Transcripts",
@@ -131,7 +127,12 @@ export const C: Record<string, Page[]> = {
       log("Latest runs", [
         ["Morning briefing delivered", "AYRA", "Today, 9:00 AM", "good"],
         ["Nightly backup completed", "System", "Today, 2:00 AM", "good"],
-        ["Weekly review: 2 agents were busy, moved by 15 minutes", "Orbit", "16 Dec, 4:00 PM", "warn"],
+        [
+          "Weekly review: 2 agents were busy, moved by 15 minutes",
+          "Orbit",
+          "16 Dec, 4:00 PM",
+          "warn",
+        ],
       ]),
     ),
   ],
@@ -412,22 +413,18 @@ export const C: Record<string, Page[]> = {
         { add: "Add integration", act: "Settings" },
       ),
     ),
-    page(
-      "settings",
-      "Settings",
-      [
-        fields("Email", [
-          ["Send from", "ayra@softwarevala.example"],
-          ["Signature", "AYRA, AI CEO, Software Vala"],
-          ["Daily limit", "500 emails"],
-        ]),
-        switches("Email rules", [
-          ["Copy the Boss on client emails", "As a hidden copy", false],
-          ["Hold emails with prices", "Until Ledger has checked them", true],
-          ["Send only in working hours", "9:00 AM to 7:00 PM", true],
-        ]),
-      ],
-    ),
+    page("settings", "Settings", [
+      fields("Email", [
+        ["Send from", "ayra@softwarevala.example"],
+        ["Signature", "AYRA, AI CEO, Software Vala"],
+        ["Daily limit", "500 emails"],
+      ]),
+      switches("Email rules", [
+        ["Copy the Boss on client emails", "As a hidden copy", false],
+        ["Hold emails with prices", "Until Ledger has checked them", true],
+        ["Send only in working hours", "9:00 AM to 7:00 PM", true],
+      ]),
+    ]),
     page(
       "webhooks",
       "Webhooks",
@@ -443,7 +440,12 @@ export const C: Record<string, Page[]> = {
     page(
       "overview",
       "Overview",
-      stats(["Tasks done", "312", "this week"], ["Success rate", "94%"], ["Average time", "17m"], ["Cost per task", "3.20"]),
+      stats(
+        ["Tasks done", "312", "this week"],
+        ["Success rate", "94%"],
+        ["Average time", "17m"],
+        ["Cost per task", "3.20"],
+      ),
       bars("Tasks finished per day", [
         ["Mon", 48],
         ["Tue", 56],
@@ -466,26 +468,22 @@ export const C: Record<string, Page[]> = {
         ["Halo", 84, "84%"],
       ]),
     ),
-    page(
-      "trends",
-      "Trends",
-      [
-        bars("Average task time, minutes", [
-          ["W1", 24],
-          ["W2", 22],
-          ["W3", 20],
-          ["W4", 19],
-          ["W5", 17],
-        ]),
-        bars("Cost per task", [
-          ["W1", 42],
-          ["W2", 40],
-          ["W3", 37],
-          ["W4", 34],
-          ["W5", 32],
-        ]),
-      ],
-    ),
+    page("trends", "Trends", [
+      bars("Average task time, minutes", [
+        ["W1", 24],
+        ["W2", 22],
+        ["W3", 20],
+        ["W4", 19],
+        ["W5", 17],
+      ]),
+      bars("Cost per task", [
+        ["W1", 42],
+        ["W2", 40],
+        ["W3", 37],
+        ["W4", 34],
+        ["W5", 32],
+      ]),
+    ]),
   ],
 
   reports: [
@@ -537,8 +535,18 @@ export const C: Record<string, Page[]> = {
       list(
         "Decisions waiting",
         [
-          ["Move the launch to Monday", "From the Launch plan room, needs the Boss", "For the Boss", "lime"],
-          ["10% first-year discount for Zenith Traders", "From Nova, checked by Ledger", "For AYRA", "mint"],
+          [
+            "Move the launch to Monday",
+            "From the Launch plan room, needs the Boss",
+            "For the Boss",
+            "lime",
+          ],
+          [
+            "10% first-year discount for Zenith Traders",
+            "From Nova, checked by Ledger",
+            "For AYRA",
+            "mint",
+          ],
           ["Add a second support agent", "From Orbit", "For the Boss", "lime"],
         ],
         { act: "Decide" },
@@ -576,7 +584,10 @@ export const C: Record<string, Page[]> = {
         [
           ["AYRA", "Good morning. Six agents are on. Three decisions are waiting for you."],
           ["me", "What is the most urgent one?"],
-          ["AYRA", "Moving the launch to Monday. The sign-in fix needs two more hours and a check."],
+          [
+            "AYRA",
+            "Moving the launch to Monday. The sign-in fix needs two more hours and a check.",
+          ],
           ["me", "Approved. Tell the team."],
           ["AYRA", "Done. I have informed every agent and updated the calendar."],
         ],
@@ -596,21 +607,17 @@ export const C: Record<string, Page[]> = {
         { act: "Open" },
       ),
     ),
-    page(
-      "briefings",
-      "Briefings",
-      [
-        fields("How the Boss is briefed", [
-          ["Morning briefing", "Every day, 9:00 AM"],
-          ["Length", "Short, five lines"],
-          ["Channel", "Voice and text"],
-        ]),
-        log("Sent briefings", [
-          ["Morning briefing delivered", "AYRA", "Today, 9:00 AM", "good"],
-          ["Evening summary delivered", "AYRA", "Yesterday, 7:00 PM", "good"],
-          ["Urgent: mail service down", "AYRA", "Yesterday, 9:50 AM", "critical"],
-        ]),
-      ],
-    ),
+    page("briefings", "Briefings", [
+      fields("How the Boss is briefed", [
+        ["Morning briefing", "Every day, 9:00 AM"],
+        ["Length", "Short, five lines"],
+        ["Channel", "Voice and text"],
+      ]),
+      log("Sent briefings", [
+        ["Morning briefing delivered", "AYRA", "Today, 9:00 AM", "good"],
+        ["Evening summary delivered", "AYRA", "Yesterday, 7:00 PM", "good"],
+        ["Urgent: mail service down", "AYRA", "Yesterday, 9:50 AM", "critical"],
+      ]),
+    ]),
   ],
 };
