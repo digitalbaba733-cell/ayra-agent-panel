@@ -161,9 +161,11 @@ float spot(vec2 at, vec2 r) {
 }
 void main() {
   // Brows, cheeks and mouth corners lift: each spot shows what lies a little below it.
+  // The brow lift fades out above her eyes, so it never stretches them.
   float lift =
-    0.010 * (u_brow.x * spot(vec2(0.385, 0.343), vec2(0.075, 0.022))
-      + u_brow.y * spot(vec2(0.605, 0.343), vec2(0.075, 0.022)))
+    0.007 * (1.0 - smoothstep(0.35, 0.37, v_uv.y))
+      * (u_brow.x * spot(vec2(0.385, 0.345), vec2(0.075, 0.024))
+      + u_brow.y * spot(vec2(0.605, 0.345), vec2(0.075, 0.024)))
     + 0.007 * u_cheek * (spot(vec2(0.375, 0.432), vec2(0.07, 0.028))
       + spot(vec2(0.625, 0.432), vec2(0.07, 0.028)))
     + 0.008 * (u_corner.x * spot(vec2(0.432, 0.49), vec2(0.035, 0.017))
@@ -189,7 +191,10 @@ void main() {
     if (q.x < 0.0 || q.x > 1.0 || q.y < 0.0 || q.y > 1.0) continue;
     vec2 k = u_exuv[i].zw / u_exat[i].zw;
     vec4 s = textureGrad(u_expr, u_exuv[i].xy + q * u_exuv[i].zw, dx * k, dy * k);
-    c = mix(c, s.rgb, s.a * u_exon[i]);
+    float on = u_exon[i];
+    // Part-way, only the brows move: two half-drawn pairs of eyes would show as a ghost.
+    if (i % 2 == 0) on = mix(on, smoothstep(0.5, 0.9, on), smoothstep(0.4, 0.52, q.y));
+    c = mix(c, s.rgb, s.a * on);
   }
   for (int i = ${MOUTHS}; i < ${N}; i++) {
     float on = u_on[i];

@@ -15,7 +15,10 @@ const IDS = Object.keys(EXPRESSIONS) as ExpressionId[];
 export function ExpressionPad() {
   const on = useExpression((s) => s.id);
   return (
-    <section aria-label="Expressions" className="shrink-0 space-y-2.5 border-b border-offwhite/16 p-3">
+    <section
+      aria-label="Expressions"
+      className="shrink-0 space-y-2.5 border-b border-offwhite/16 p-3"
+    >
       {GROUPS.map((group) => (
         <div key={group}>
           <h3 className="mb-1.5 text-xs font-medium text-offwhite/60">{group}</h3>

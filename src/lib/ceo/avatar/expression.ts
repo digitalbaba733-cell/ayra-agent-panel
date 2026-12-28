@@ -57,12 +57,12 @@ type Preset = {
 const { sin, abs, floor } = Math;
 
 export const EXPRESSIONS = {
-  smile: { label: "Smile", group: "Smiles", ms: 3000, face: { smile: 1, cheek: 0.8 } },
+  smile: { label: "Smile", group: "Smiles", ms: 3000, face: { happy: 0.8, cheek: 0.8 } },
   gentle: {
     label: "Gentle smile",
     group: "Smiles",
     ms: 3000,
-    face: { smile: 0.75, cheek: 0.3 },
+    face: { happy: 0.45, cheek: 0.3 },
     move: () => ({ roll: 2 }),
   },
   laugh: {
@@ -76,7 +76,7 @@ export const EXPRESSIONS = {
     label: "Cute smile",
     group: "Smiles",
     ms: 3000,
-    face: { smirkLow: 0.55, smile: 0.6, cheek: 1.2, browL: 0.5, browR: 0.5 },
+    face: { happy: 1, cheek: 1.5, browL: 0.8, browR: 0.8 },
     move: () => ({ roll: 6, pitch: -1.5 }),
   },
   mischievous: {
@@ -90,8 +90,8 @@ export const EXPRESSIONS = {
   wink: {
     label: "Wink",
     group: "Smiles",
-    ms: 900,
-    face: { winkR: 1, smirkLow: 0.8, cheek: 0.8 },
+    ms: 1500,
+    face: { winkR: 1, smirkLow: 1, cheek: 0.8 },
     move: () => ({ roll: 4 }),
   },
   eyesClosed: {
@@ -103,22 +103,22 @@ export const EXPRESSIONS = {
   slowBlink: {
     label: "Slow blink",
     group: "Smiles",
-    ms: 1800,
-    face: (t) => ({ shut: t > 0.15 && t < 0.95 ? 1 : 0, smile: 0.5 }),
+    ms: 2600,
+    face: (t) => ({ shut: t > 0.3 && t < 1.7 ? 1 : 0, smile: 0.5 }),
   },
 
   happy: {
     label: "Happy",
     group: "Feelings",
     ms: 3000,
-    face: { happy: 1, cheek: 0.6 },
+    face: { happy: 1, cheek: 1, browL: 0.6, browR: 0.6 },
     move: () => ({ pitch: 1.5 }),
   },
   excited: {
     label: "Excited",
     group: "Feelings",
     ms: 2800,
-    face: { surprisedUp: 0.6, laughLow: 1, browL: 0.8, browR: 0.8 },
+    face: { surprisedUp: 0.95, laughLow: 1, browL: 0.8, browR: 0.8 },
     move: (t) => ({ y: -abs(sin(t * 8)) * 0.7, shoulders: abs(sin(t * 8)) * 2, scale: 0.015 }),
   },
   surprised: {
@@ -147,7 +147,13 @@ export const EXPRESSIONS = {
     label: "Disappointed",
     group: "Feelings",
     ms: 3200,
-    face: (t) => ({ sadUp: 0.7, angryLow: 0.9, cornerL: -0.8, cornerR: -0.8, shut: t < 0.5 ? 1 : 0 }),
+    face: (t) => ({
+      sadUp: 0.85,
+      angryLow: 0.9,
+      cornerL: -0.8,
+      cornerR: -0.8,
+      shut: t < 0.5 ? 1 : 0,
+    }),
     move: (t) => ({ pitch: -3, yaw: t < 1.6 ? sin(t * 6) * 3 : 0, shoulders: -1.2 }),
   },
   serious: {
@@ -182,7 +188,7 @@ export const EXPRESSIONS = {
     label: "Focused",
     group: "Thinking",
     ms: 3000,
-    face: { angryUp: 0.55 },
+    face: { angryUp: 0.9 },
     move: () => ({ scale: 0.028, pitch: -1.2 }),
   },
   thoughtful: {
@@ -205,7 +211,7 @@ export const EXPRESSIONS = {
     label: "Lift cheeks",
     group: "Thinking",
     ms: 2200,
-    face: { cheek: 1.8, cornerL: 1, cornerR: 1 },
+    face: { happy: 0.35, cheek: 2, cornerL: 1.3, cornerR: 1.3 },
   },
 
   nod: {
@@ -213,13 +219,14 @@ export const EXPRESSIONS = {
     group: "Movement",
     ms: 1800,
     face: { smile: 0.5 },
-    move: (t) => ({ pitch: t < 1.5 ? -abs(sin(t * 6)) * 5 : 0 }),
+    move: (t) =>
+      t < 1.5 ? { pitch: -abs(sin(t * 6)) * 8, y: abs(sin(t * 6)) * 0.9 } : { pitch: 0, y: 0 },
   },
   shake: {
     label: "Shake head",
     group: "Movement",
     ms: 1800,
-    move: (t) => ({ yaw: t < 1.5 ? sin(t * 9) * 6 : 0 }),
+    move: (t) => ({ yaw: t < 1.5 ? sin(t * 8) * 10 : 0 }),
   },
   tilt: {
     label: "Tilt head",

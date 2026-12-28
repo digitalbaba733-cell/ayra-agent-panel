@@ -416,7 +416,8 @@ export function AyraFigure({ className }: { className?: string }) {
       const preset = shownNow.id ? expressionOf(shownNow.id) : null;
       const since = Math.max(0, (now - shownNow.at) / 1000);
       const power = shownNow.strength;
-      if (preset?.look) look = preset.look(since);
+      // Showing an expression she holds the Boss's eye, unless the expression looks elsewhere.
+      if (preset) look = preset.look?.(since) ?? { x: 0, y: 0 };
       const faceNow = typeof preset?.face === "function" ? preset.face(since) : preset?.face;
       let settled = true;
       for (const c of CHANNELS) {
@@ -435,7 +436,7 @@ export function AyraFigure({ className }: { className?: string }) {
       // Her eyes jump to what she looks at; a little slack stops them flickering at the edges.
       const far = eyes === "ahead" ? 0.26 : 0.15;
       const want: Gaze =
-        (doing === "thinking" && !preset?.look) || still
+        (doing === "thinking" && !preset) || still
           ? "ahead"
           : look.x < -far
             ? "left"

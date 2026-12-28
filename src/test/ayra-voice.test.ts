@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { express, useExpression } from "@/lib/ceo/avatar/expression";
 import { useCeo } from "@/lib/ceo/store";
 import {
   bargeIn,
@@ -138,5 +139,18 @@ describe("AYRA's voice orders", () => {
   it("pausing when she is not talking does nothing", () => {
     pauseAyra();
     expect(state()).toMatchObject({ mode: "idle", held: false });
+  });
+});
+
+describe("her expressions", () => {
+  it("drops the expression she is showing when told to stop", () => {
+    express("laugh");
+    stopAyra();
+    expect(useExpression.getState().id).toBeNull();
+  });
+  it("never lets her own reaction take over one the Boss picked", () => {
+    express("sad");
+    express("laugh", 1, true);
+    expect(useExpression.getState().id).toBe("sad");
   });
 });
