@@ -57,13 +57,18 @@ type Preset = {
 const { sin, abs, floor } = Math;
 
 export const EXPRESSIONS = {
-  smile: { label: "Smile", group: "Smiles", ms: 3000, face: { happy: 0.8, cheek: 0.8 } },
+  smile: {
+    label: "Smile",
+    group: "Smiles",
+    ms: 3000,
+    face: { happy: 1, cheek: 1.2, cornerL: 1.3, cornerR: 1.3 },
+  },
   gentle: {
     label: "Gentle smile",
     group: "Smiles",
     ms: 3000,
-    face: { happy: 0.45, cheek: 0.3 },
-    move: () => ({ roll: 2 }),
+    face: { happy: 0.5, cheek: 0.3 },
+    move: () => ({ roll: 5, pitch: -1 }),
   },
   laugh: {
     label: "Laugh",
@@ -111,7 +116,7 @@ export const EXPRESSIONS = {
     label: "Happy",
     group: "Feelings",
     ms: 3000,
-    face: { happy: 1, cheek: 1, browL: 0.6, browR: 0.6 },
+    face: { laughLow: 1, cheek: 1, browL: 0.8, browR: 0.8 },
     move: () => ({ pitch: 1.5 }),
   },
   excited: {
@@ -174,7 +179,7 @@ export const EXPRESSIONS = {
     label: "Curious",
     group: "Thinking",
     ms: 3000,
-    face: { browR: 1.5, browL: 0.4, surprisedUp: 0.3, smile: 0.35 },
+    face: { browR: 1.7, browL: 0.3, smile: 0.35 },
     move: () => ({ roll: -7, scale: 0.018 }),
   },
   confused: {

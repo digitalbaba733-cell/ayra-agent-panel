@@ -161,11 +161,12 @@ float spot(vec2 at, vec2 r) {
 }
 void main() {
   // Brows, cheeks and mouth corners lift: each spot shows what lies a little below it.
-  // The brow lift fades out above her eyes, so it never stretches them.
+  // Her brows lift from just above them down to her lashes and never further, so the sample can
+  // not reach her eyes and stretch them.
+  float brow = 0.006 * (u_brow.x * spot(vec2(0.395, 0.338), vec2(0.08, 0.022))
+    + u_brow.y * spot(vec2(0.600, 0.338), vec2(0.08, 0.022)));
   float lift =
-    0.007 * (1.0 - smoothstep(0.35, 0.37, v_uv.y))
-      * (u_brow.x * spot(vec2(0.385, 0.345), vec2(0.075, 0.024))
-      + u_brow.y * spot(vec2(0.605, 0.345), vec2(0.075, 0.024)))
+    min(brow, max(0.0, 0.354 - v_uv.y) * 0.6)
     + 0.007 * u_cheek * (spot(vec2(0.375, 0.432), vec2(0.07, 0.028))
       + spot(vec2(0.625, 0.432), vec2(0.07, 0.028)))
     + 0.008 * (u_corner.x * spot(vec2(0.432, 0.49), vec2(0.035, 0.017))
@@ -382,7 +383,9 @@ export async function createAyra3D(
       const talk = clip(1 - frame.open * 2.5 * (frame.viseme === "closed" ? 0 : 1));
       EXPRESSIONS.forEach((name, i) => {
         exOn[i * 2] = clip(d?.[`${name}Up`] ?? 0);
-        exOn[i * 2 + 1] = clip(d?.[`${name}Low`] ?? 0) * talk;
+        // A half-drawn second mouth looks like a ghost, so a mouth arrives quickly or not at all.
+        const mouth = clip((clip(d?.[`${name}Low`] ?? 0) - 0.3) / 0.3);
+        exOn[i * 2 + 1] = mouth * talk;
       });
       const upper = clip(exOn.reduce((sum, v, i) => (i % 2 ? sum : sum + v), 0));
       const lower = clip(exOn.reduce((sum, v, i) => (i % 2 ? sum + v : sum), 0));

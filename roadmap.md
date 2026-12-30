@@ -5,5 +5,6 @@
 - [x] Audio-driven lip-sync input for a future real voice
 - [x] VRM 1.0 loader for a future AYRA.vrm
 - [x] Rust integration document
-- [ ] Tests and browser checks
+- [x] Tests and browser checks
+- [x] Expression list with 28 expressions and movements, whiter hair and skin glow
 - [x] User chose: keep the free browser voice (no paid AI voice)
