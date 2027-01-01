@@ -231,7 +231,7 @@ export const EXPRESSIONS = {
     label: "Shake head",
     group: "Movement",
     ms: 1800,
-    move: (t) => ({ yaw: t < 1.5 ? sin(t * 8) * 10 : 0 }),
+    move: (t) => ({ yaw: t < 1.5 ? sin(t * 8) * 8 : 0 }),
   },
   tilt: {
     label: "Tilt head",
@@ -244,7 +244,7 @@ export const EXPRESSIONS = {
     label: "Turn head",
     group: "Movement",
     ms: 3400,
-    move: (t) => ({ yaw: sin(t * 1.9) * 11 }),
+    move: (t) => ({ yaw: sin(t * 1.9) * 7.5 }),
   },
   gaze: {
     label: "Look around",
