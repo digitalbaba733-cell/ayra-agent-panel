@@ -517,7 +517,13 @@ export function AyraFigure({ className }: { className?: string }) {
         blink: Math.max(detail.shut, wanted.closed ? 1 : f.half ? 0.5 : 0),
         look: eye,
         face: {
-          happy: Math.max(wanted.happy, wanted.smile * 0.45, detail.happy, detail.laughUp),
+          happy: Math.max(
+            wanted.happy,
+            wanted.smile * 0.45,
+            detail.happy,
+            detail.laughUp,
+            detail.laughLow,
+          ),
           relaxed: wanted.calm,
           sad: Math.max(detail.sadUp, feel === "sorry" && doing === "speaking" ? 0.35 : 0),
           surprised: Math.max(detail.surprisedUp, recoil * 0.4),

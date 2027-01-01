@@ -385,7 +385,8 @@ export async function createAyra3D(
         exOn[i * 2] = clip(d?.[`${name}Up`] ?? 0);
         // A half-drawn second mouth looks like a ghost, so a mouth arrives quickly or not at all.
         const mouth = clip((clip(d?.[`${name}Low`] ?? 0) - 0.3) / 0.3);
-        exOn[i * 2 + 1] = mouth * talk;
+        // While she speaks, her mouth belongs to the words alone, so no grin flashes between them.
+        exOn[i * 2 + 1] = frame.mode === "speaking" ? 0 : mouth;
       });
       const upper = clip(exOn.reduce((sum, v, i) => (i % 2 ? sum : sum + v), 0));
       const lower = clip(exOn.reduce((sum, v, i) => (i % 2 ? sum + v : sum), 0));
